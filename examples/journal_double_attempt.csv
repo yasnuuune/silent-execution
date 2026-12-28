@@ -1,0 +1,6 @@
+﻿id,time,t,actor,action,target,result,before,after,technique,message,fingerprint
+E0001,2026-12-28T10:00:00+01:00,0,system,start,double-attempt,success,,,T1204.002,"Simulation started. Available: 1, blocked: 0.",93b3ef4882467bd9641bb2f0abbc009f9d352c80744391e197b569b1eef0b8fa
+E0002,2026-12-28T10:00:02+01:00,2,calculator,block,F01,success,available,blocked,T1486,"F01 goes from ""available"" to ""blocked"".",9310040cd68548ec1931ba7c891538729155ee95b40aa8bb3f985dc473155926
+E0003,2026-12-28T10:00:05+01:00,5,calculator,block,F01,no effect,blocked,blocked,T1486,"F01 was already blocked, nothing changed.",b6505eb8b1895ec8852a4218a938fa55e9c45e6e418c1864604414b94ec084ba
+E0004,2026-12-28T10:00:09+01:00,9,defense,restore,F01,success,blocked,available,,"F01 returns to its initial state, ""available"".",ffcc7c16588a0d3e1557050de18244065f2cf58e9cec5e008ee4cd83dc7de54a
+E0005,2026-12-28T10:00:09+01:00,9,system,end,double-attempt,success,,,,"End of the replay. Available: 1, blocked: 0.",d779b60d21b7f0020fbb460906f11cc9b53deb6c3556c2c5f5d31830e1b7dbf7

@@ -1,0 +1,103 @@
+{
+  "seal": null,
+  "events": [
+    {
+      "id": "E0001",
+      "time": "2026-12-28T10:00:00+01:00",
+      "t": 0,
+      "actor": "system",
+      "action": "start",
+      "target": "double-attempt",
+      "result": "success",
+      "before": null,
+      "after": null,
+      "technique": "T1204.002",
+      "message": "Simulation started. Available: 1, blocked: 0.",
+      "details": {
+        "states": {
+          "F01": "available"
+        },
+        "defense": "none"
+      },
+      "previous": "0000000000000000000000000000000000000000000000000000000000000000",
+      "fingerprint": "93b3ef4882467bd9641bb2f0abbc009f9d352c80744391e197b569b1eef0b8fa"
+    },
+    {
+      "id": "E0002",
+      "time": "2026-12-28T10:00:02+01:00",
+      "t": 2,
+      "actor": "calculator",
+      "action": "block",
+      "target": "F01",
+      "result": "success",
+      "before": "available",
+      "after": "blocked",
+      "technique": "T1486",
+      "message": "F01 goes from \"available\" to \"blocked\".",
+      "details": {},
+      "previous": "93b3ef4882467bd9641bb2f0abbc009f9d352c80744391e197b569b1eef0b8fa",
+      "fingerprint": "9310040cd68548ec1931ba7c891538729155ee95b40aa8bb3f985dc473155926"
+    },
+    {
+      "id": "E0003",
+      "time": "2026-12-28T10:00:05+01:00",
+      "t": 5,
+      "actor": "calculator",
+      "action": "block",
+      "target": "F01",
+      "result": "no effect",
+      "before": "blocked",
+      "after": "blocked",
+      "technique": "T1486",
+      "message": "F01 was already blocked, nothing changed.",
+      "details": {},
+      "previous": "9310040cd68548ec1931ba7c891538729155ee95b40aa8bb3f985dc473155926",
+      "fingerprint": "b6505eb8b1895ec8852a4218a938fa55e9c45e6e418c1864604414b94ec084ba"
+    },
+    {
+      "id": "E0004",
+      "time": "2026-12-28T10:00:09+01:00",
+      "t": 9,
+      "actor": "defense",
+      "action": "restore",
+      "target": "F01",
+      "result": "success",
+      "before": "blocked",
+      "after": "available",
+      "technique": null,
+      "message": "F01 returns to its initial state, \"available\".",
+      "details": {},
+      "previous": "b6505eb8b1895ec8852a4218a938fa55e9c45e6e418c1864604414b94ec084ba",
+      "fingerprint": "ffcc7c16588a0d3e1557050de18244065f2cf58e9cec5e008ee4cd83dc7de54a"
+    },
+    {
+      "id": "E0005",
+      "time": "2026-12-28T10:00:09+01:00",
+      "t": 9,
+      "actor": "system",
+      "action": "end",
+      "target": "double-attempt",
+      "result": "success",
+      "before": null,
+      "after": null,
+      "technique": null,
+      "message": "End of the replay. Available: 1, blocked: 0.",
+      "details": {
+        "states": {
+          "F01": "available"
+        },
+        "counters": {
+          "files": 1,
+          "blocked_before": 0,
+          "blocked_peak": 1,
+          "blocked_after": 0,
+          "attempts": 2,
+          "actual_blocks": 1,
+          "entries_read": {}
+        }
+      },
+      "previous": "ffcc7c16588a0d3e1557050de18244065f2cf58e9cec5e008ee4cd83dc7de54a",
+      "fingerprint": "d779b60d21b7f0020fbb460906f11cc9b53deb6c3556c2c5f5d31830e1b7dbf7"
+    }
+  ]
+}

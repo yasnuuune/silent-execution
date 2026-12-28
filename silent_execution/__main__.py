@@ -1,4 +1,4 @@
-"""Point d'entrée : interface graphique par défaut, ou commandes en ligne."""
+"""Entry point: graphical interface by default, or command-line tools."""
 
 import argparse
 import json
@@ -8,213 +8,213 @@ import webbrowser
 from datetime import datetime
 from pathlib import Path
 
-from .apprentissage import enregistrer, entrainer
-from .audit import ErreurJournal, auditer, ouvrir_document
-from .calculatrice import ErreurCalcul, calculer
-from .campagne import evaluer
-from .detection import AUCUNE, DEFENSES
-from .journal import en_csv, en_json, sceller
-from .moteur import rejouer
-from .scenario import ErreurScenario, charger
-from .serveur import ServeurLocal
+from .audit import JournalError, audit_journal, open_document
+from .benchmark import evaluate
+from .calculator import CalculationError, calculate
+from .detection import DEFENSES, NONE
+from .engine import simulate
+from .journal import seal_journal, to_csv, to_json
+from .scenario import ScenarioError, load_scenario
+from .server import LocalServer
+from .training import save_model, train
 
 
-class ErreurCle(ValueError):
-    """Clé de scellement absente ou trop courte."""
+class SealKeyError(ValueError):
+    """The sealing key is missing or too short."""
 
 
 def main(arguments: list[str] | None = None) -> int:
-    for flux in (sys.stdout, sys.stderr):
-        # La console Windows n'est pas toujours en UTF-8 : un accent ne doit pas tout arrêter.
-        if hasattr(flux, "reconfigure"):
-            flux.reconfigure(errors="replace")
-    options = _analyseur().parse_args(arguments)
+    for stream in (sys.stdout, sys.stderr):
+        # The Windows console is not always UTF-8: a special character must not stop everything.
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="replace")
+    options = _parser().parse_args(arguments)
     try:
-        return options.fonction(options)
-    except (ErreurScenario, ErreurJournal, ErreurCalcul, ErreurCle) as erreur:
-        print(f"Erreur : {erreur}", file=sys.stderr)
-    except OSError as erreur:
-        print(f"Erreur : {erreur}", file=sys.stderr)
+        return options.handler(options)
+    except (ScenarioError, JournalError, CalculationError, SealKeyError) as error:
+        print(f"Error: {error}", file=sys.stderr)
+    except OSError as error:
+        print(f"Error: {error}", file=sys.stderr)
     return 2
 
 
-def _analyseur() -> argparse.ArgumentParser:
-    analyseur = argparse.ArgumentParser(prog="silent_execution", description=__doc__)
-    analyseur.set_defaults(fonction=_interface, port=8765, sans_navigateur=False, cle=None)
-    commandes = analyseur.add_subparsers(title="commandes")
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="silent_execution", description=__doc__)
+    parser.set_defaults(handler=_interface, port=8765, no_browser=False, key=None)
+    commands = parser.add_subparsers(title="commands")
 
-    interface = commandes.add_parser("interface", help="ouvrir l'interface (par défaut)")
+    interface = commands.add_parser("interface", help="open the interface (default)")
     interface.add_argument("--port", type=int, default=8765)
-    interface.add_argument("--sans-navigateur", action="store_true")
-    interface.add_argument("--cle", type=Path, help="fichier de clé, pour vérifier les sceaux plus tard")
-    interface.set_defaults(fonction=_interface)
+    interface.add_argument("--no-browser", action="store_true")
+    interface.add_argument("--key", type=Path, help="key file, to check seals later")
+    interface.set_defaults(handler=_interface)
 
-    rejeu = commandes.add_parser("rejouer", help="rejouer un scénario dans le terminal")
-    rejeu.add_argument("scenario", type=Path)
-    rejeu.add_argument("--defense", choices=list(DEFENSES), default=AUCUNE)
-    rejeu.add_argument("--debut", type=_date, help="heure de départ, pour obtenir un journal identique")
-    rejeu.add_argument("--export", type=Path, help="enregistrer le journal (.json ou .csv)")
-    rejeu.add_argument("--cle", type=Path, help="fichier de clé, pour sceller l'export JSON")
-    rejeu.set_defaults(fonction=_rejouer)
+    replay = commands.add_parser("replay", help="replay a scenario in the terminal")
+    replay.add_argument("scenario", type=Path)
+    replay.add_argument("--defense", choices=list(DEFENSES), default=NONE)
+    replay.add_argument("--start", type=_date, help="start time, to get an identical journal")
+    replay.add_argument("--export", type=Path, help="save the journal (.json or .csv)")
+    replay.add_argument("--key", type=Path, help="key file, to seal the JSON export")
+    replay.set_defaults(handler=_replay)
 
-    audit = commandes.add_parser("auditer", help="vérifier un journal JSON exporté")
+    audit = commands.add_parser("audit", help="check an exported JSON journal")
     audit.add_argument("journal", type=Path)
-    audit.add_argument("--affirmation", type=int, help="nombre de fichiers indisponibles à vérifier")
-    audit.add_argument("--cle", type=Path, help="fichier de clé, pour vérifier le sceau")
-    audit.set_defaults(fonction=_auditer)
+    audit.add_argument("--claim", type=int, help="number of unavailable files to check")
+    audit.add_argument("--key", type=Path, help="key file, to check the seal")
+    audit.set_defaults(handler=_audit)
 
-    campagne = commandes.add_parser("campagne", help="mesurer les défenses sur des scénarios tirés au sort")
-    campagne.add_argument("--nombre", type=int, default=300)
-    campagne.add_argument("--graine", type=int, default=2026)
-    campagne.set_defaults(fonction=_campagne)
+    benchmark = commands.add_parser("benchmark", help="measure the defenses on randomly drawn scenarios")
+    benchmark.add_argument("--count", type=int, default=300)
+    benchmark.add_argument("--seed", type=int, default=2026)
+    benchmark.set_defaults(handler=_benchmark)
 
-    entrainement = commandes.add_parser("entrainer", help="réapprendre les poids de la défense apprise")
-    entrainement.add_argument("--enregistrer", action="store_true", help="remplacer modele.json")
-    entrainement.set_defaults(fonction=_entrainer)
+    training = commands.add_parser("train", help="learn the weights of the learned defense again")
+    training.add_argument("--save", action="store_true", help="replace model.json")
+    training.set_defaults(handler=_train)
 
-    cle = commandes.add_parser("creer-cle", help="créer une clé de scellement")
-    cle.add_argument("fichier", type=Path)
-    cle.set_defaults(fonction=_creer_cle)
+    key = commands.add_parser("create-key", help="create a sealing key")
+    key.add_argument("file", type=Path)
+    key.set_defaults(handler=_create_key)
 
-    calcul = commandes.add_parser("calculer", help="évaluer un calcul")
-    calcul.add_argument("expression")
-    calcul.set_defaults(fonction=_calculer)
-    return analyseur
+    calculation = commands.add_parser("calculate", help="evaluate a calculation")
+    calculation.add_argument("expression")
+    calculation.set_defaults(handler=_calculate)
+    return parser
 
 
-def _date(texte: str) -> datetime:
+def _date(text: str) -> datetime:
     try:
-        return datetime.fromisoformat(texte)
+        return datetime.fromisoformat(text)
     except ValueError:
-        raise argparse.ArgumentTypeError("format attendu : 2026-12-28T10:00:00+01:00") from None
+        raise argparse.ArgumentTypeError("expected format: 2026-12-28T10:00:00+01:00") from None
 
 
 def _interface(options: argparse.Namespace) -> int:
     try:
-        serveur = ServeurLocal(options.port, _lire_cle(options.cle))
+        server = LocalServer(options.port, _read_key(options.key))
     except (OSError, OverflowError):
-        print(f"Erreur : le port {options.port} n'est pas utilisable. "
-              "Essayez : python -m silent_execution interface --port 0", file=sys.stderr)
+        print(f"Error: port {options.port} cannot be used. "
+              "Try: python -m silent_execution interface --port 0", file=sys.stderr)
         return 2
-    adresse = f"http://127.0.0.1:{serveur.server_address[1]}/"
-    print(f"Silent Execution : {adresse}\nCtrl+C pour arrêter.")
-    if not options.sans_navigateur:
-        webbrowser.open(adresse)
+    url = f"http://127.0.0.1:{server.server_address[1]}/"
+    print(f"Silent Execution: {url}\nCtrl+C to stop.")
+    if not options.no_browser:
+        webbrowser.open(url)
     try:
-        serveur.serve_forever()
+        server.serve_forever()
     except KeyboardInterrupt:
-        print("\nArrêt.")
+        print("\nStopped.")
     finally:
-        serveur.server_close()
+        server.server_close()
     return 0
 
 
-def _rejouer(options: argparse.Namespace) -> int:
+def _replay(options: argparse.Namespace) -> int:
     if options.export and options.export.suffix.lower() not in (".json", ".csv"):
-        print("Erreur : l'export doit se terminer par .json ou .csv.", file=sys.stderr)
+        print("Error: the export must end with .json or .csv.", file=sys.stderr)
         return 2
-    cle = _lire_cle(options.cle)
-    scenario = charger(options.scenario)
-    rejeu = rejouer(scenario, defense=options.defense, debut=options.debut)
+    key = _read_key(options.key)
+    scenario = load_scenario(options.scenario)
+    replay = simulate(scenario, defense=options.defense, start=options.start)
 
-    print(f"{scenario.titre} (défense : {options.defense})\n")
-    for e in rejeu.evenements:
-        heure = datetime.fromisoformat(e["heure"]).strftime("%H:%M:%S")
-        print(f"{e['id']}  {heure}  {e['action']:<11}  {e['cible']:<14}  {e['resultat']:<10}  {e['message']}")
+    print(f"{scenario.title} (defense: {options.defense})\n")
+    for e in replay.events:
+        time = datetime.fromisoformat(e["time"]).strftime("%H:%M:%S")
+        print(f"{e['id']}  {time}  {e['action']:<11}  {e['target']:<14}  {e['result']:<10}  {e['message']}")
 
-    c = rejeu.compteurs
-    print("\nEntrées du profil traitées")
-    for categorie, nombre in c["entrees_lues"].items():
-        print(f"  {categorie:<13} {'absente' if nombre is None else nombre}")
-    print("\nFichiers indisponibles")
-    print(f"  avant {c['bloques_avant']}, au pic {c['bloques_pic']}, après {c['bloques_apres']}")
-    print(f"  tentatives de blocage : {c['tentatives']}, changements d'état réels : {c['blocages_reels']}")
+    c = replay.counters
+    print("\nProfile entries read")
+    for category, count in c["entries_read"].items():
+        print(f"  {category:<13} {'missing' if count is None else count}")
+    print("\nUnavailable files")
+    print(f"  before {c['blocked_before']}, at peak {c['blocked_peak']}, after {c['blocked_after']}")
+    print(f"  block attempts: {c['attempts']}, actual state changes: {c['actual_blocks']}")
 
     if options.export:
         if options.export.suffix.lower() == ".csv":
-            # Excel ne reconnaît l'UTF-8 d'un CSV que si le fichier commence par un BOM.
-            options.export.write_text(en_csv(rejeu.evenements), encoding="utf-8-sig", newline="\n")
+            # Excel only recognizes a UTF-8 CSV if the file starts with a BOM.
+            options.export.write_text(to_csv(replay.events), encoding="utf-8-sig", newline="\n")
         else:
-            sceau = sceller(rejeu.evenements, cle) if cle else None
-            options.export.write_text(en_json(rejeu.evenements, sceau), encoding="utf-8", newline="\n")
-        print(f"\nJournal enregistré : {options.export}")
+            seal = seal_journal(replay.events, key) if key else None
+            options.export.write_text(to_json(replay.events, seal), encoding="utf-8", newline="\n")
+        print(f"\nJournal saved: {options.export}")
     return 0
 
 
-def _auditer(options: argparse.Namespace) -> int:
+def _audit(options: argparse.Namespace) -> int:
     try:
         document = json.loads(options.journal.read_text(encoding="utf-8-sig"))
     except ValueError:
-        raise ErreurJournal("Le journal n'est pas un fichier JSON valide.") from None
-    evenements, sceau = ouvrir_document(document)
-    rapport = auditer(evenements, options.affirmation, sceau=sceau, cle=_lire_cle(options.cle))
+        raise JournalError("The journal is not a valid JSON file.") from None
+    events, seal = open_document(document)
+    report = audit_journal(events, options.claim, seal=seal, key=_read_key(options.key))
 
-    print("Journal cohérent." if rapport["integre"] else "Journal rejeté :")
-    for anomalie in rapport["anomalies"]:
-        print(f"  {anomalie}")
-    print(f"Sceau : {rapport['sceau']}")
-    print(f"Tentatives de blocage : {rapport['tentatives']} ({', '.join(rapport['tentatives_ids']) or 'aucune'})")
-    print(f"Fichiers distincts réellement bloqués : {rapport['fichiers_touches']}")
-    for fichier, preuves in rapport["preuves_blocage"].items():
-        print(f"  {fichier} : {', '.join(preuves)}")
-    print(f"Retour à l'état initial : {'oui' if rapport['etat_initial_retrouve'] else 'non'}"
-          f" ({', '.join(rapport['preuves_restauration']) or 'aucune restauration effective'})")
-    if "affirmation" in rapport:
-        jugement = rapport["affirmation"]
-        print(f"Affirmation « {options.affirmation} fichiers indisponibles » : {jugement['verdict']}."
-              f"\n  {jugement['explication']}")
-    return 0 if rapport["integre"] else 1
+    print("Journal is consistent." if report["intact"] else "Journal rejected:")
+    for anomaly in report["anomalies"]:
+        print(f"  {anomaly}")
+    print(f"Seal: {report['seal']}")
+    print(f"Block attempts: {report['attempts']} ({', '.join(report['attempt_ids']) or 'none'})")
+    print(f"Distinct files actually blocked: {report['files_affected']}")
+    for file, evidence in report["block_evidence"].items():
+        print(f"  {file}: {', '.join(evidence)}")
+    print(f"Back to the initial state: {'yes' if report['initial_state_restored'] else 'no'}"
+          f" ({', '.join(report['restore_evidence']) or 'no effective restore'})")
+    if "claim" in report:
+        judgment = report["claim"]
+        print(f"Claim \"{options.claim} unavailable files\": {judgment['verdict']}."
+              f"\n  {judgment['explanation']}")
+    return 0 if report["intact"] else 1
 
 
-def _campagne(options: argparse.Namespace) -> int:
+def _benchmark(options: argparse.Namespace) -> int:
     try:
-        resultat = evaluer(options.nombre, options.graine)
-    except ValueError as erreur:
-        print(f"Erreur : {erreur}", file=sys.stderr)
+        result = evaluate(options.count, options.seed)
+    except ValueError as error:
+        print(f"Error: {error}", file=sys.stderr)
         return 2
-    print(f"{resultat['nombre']} scénarios générés, graine {resultat['graine']}\n")
-    print(f"{'Défense':<10}{'Seuil':>6}{'Attaques détectées':>20}{'Fausses alertes':>17}{'Fichiers perdus':>17}")
-    for defense, points in resultat["courbes"].items():
+    print(f"{result['count']} generated scenarios, seed {result['seed']}\n")
+    print(f"{'Defense':<10}{'Threshold':>10}{'Attacks detected':>18}{'False alarms':>14}{'Files lost':>12}")
+    for defense, points in result["curves"].items():
         for p in points:
-            print(f"{defense:<10}{p['seuil']:>6g}{p['detection']['taux']:>20.1%}"
-                  f"{p['fausses_alertes']['taux']:>17.1%}{p['fichiers_perdus']:>17.1%}")
-    reglages = resultat["reglages"]
-    print("\nPart des scénarios isolés, avec " + ", ".join(f"{d} au seuil {s:g}" for d, s in reglages.items()))
-    for f in resultat["familles"]:
-        print(f"  {f['famille']:<25}" + "".join(f"  {d} {f[d]['taux']:>6.1%}" for d in reglages)
-              + ("  (jamais vue à l'entraînement)" if f["inedite"] else ""))
+            print(f"{defense:<10}{p['threshold']:>10g}{p['detection']['rate']:>18.1%}"
+                  f"{p['false_alarms']['rate']:>14.1%}{p['files_lost']:>12.1%}")
+    settings = result["settings"]
+    print("\nShare of scenarios isolated, with " + ", ".join(f"{d} at {s:g}" for d, s in settings.items()))
+    for f in result["families"]:
+        print(f"  {f['family']:<25}" + "".join(f"  {d} {f[d]['rate']:>6.1%}" for d in settings)
+              + ("  (never seen in training)" if f["unseen"] else ""))
     return 0
 
 
-def _entrainer(options: argparse.Namespace) -> int:
-    print("Entraînement en cours…")
-    modele = entrainer()
-    print(json.dumps(modele, ensure_ascii=False, indent=2))
-    if options.enregistrer:
-        enregistrer(modele)
-        print("Modèle enregistré.")
+def _train(options: argparse.Namespace) -> int:
+    print("Training…")
+    model = train()
+    print(json.dumps(model, ensure_ascii=False, indent=2))
+    if options.save_model:
+        save_model(model)
+        print("Model saved.")
     return 0
 
 
-def _creer_cle(options: argparse.Namespace) -> int:
-    # Le mode « x » refuse d'écraser une clé existante : ses sceaux deviendraient invérifiables.
-    with options.fichier.open("x", encoding="ascii") as fichier:
-        fichier.write(secrets.token_hex(32))
-    print(f"Clé créée : {options.fichier}. Gardez-la hors du dépôt Git et séparée des journaux.")
+def _create_key(options: argparse.Namespace) -> int:
+    # Mode "x" refuses to overwrite an existing key: its seals could no longer be checked.
+    with options.file.open("x", encoding="ascii") as file:
+        file.write(secrets.token_hex(32))
+    print(f"Key created: {options.file}. Keep it out of the Git repository and away from the journals.")
     return 0
 
 
-def _lire_cle(chemin: Path | None) -> bytes | None:
-    if chemin is None:
+def _read_key(path: Path | None) -> bytes | None:
+    if path is None:
         return None
-    cle = chemin.read_bytes().strip()
-    if len(cle) < 32:
-        raise ErreurCle("La clé est trop courte. Créez-en une avec la commande creer-cle.")
-    return cle
+    key = path.read_bytes().strip()
+    if len(key) < 32:
+        raise SealKeyError("The key is too short. Create one with the create-key command.")
+    return key
 
 
-def _calculer(options: argparse.Namespace) -> int:
-    print(calculer(options.expression))
+def _calculate(options: argparse.Namespace) -> int:
+    print(calculate(options.expression))
     return 0
 
 

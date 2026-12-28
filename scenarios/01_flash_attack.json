@@ -1,0 +1,63 @@
+{
+  "id": "flash-attack",
+  "title": "Flash attack",
+  "description": "The whole profile is read, then twelve files are targeted in under twenty seconds. F03 is targeted twice.",
+  "detection": {"burst_threshold": 4, "window_s": 10},
+  "profile": {
+    "credentials": [
+      {"id": "ID-01", "site": "shop.example", "user": "lina.fictive"},
+      {"id": "ID-02", "site": "bank.example", "user": "l.fictive"},
+      {"id": "ID-03", "site": "campus.example", "user": "lina.f"},
+      {"id": "ID-04", "site": "mail.example", "user": "lina"}
+    ],
+    "cookies": [
+      {"id": "CK-01", "site": "shop.example", "name": "cart"},
+      {"id": "CK-02", "site": "bank.example", "name": "session"},
+      {"id": "CK-03", "site": "campus.example", "name": "session"},
+      {"id": "CK-04", "site": "mail.example", "name": "session"},
+      {"id": "CK-05", "site": "video.example", "name": "language"},
+      {"id": "CK-06", "site": "news.example", "name": "theme"}
+    ],
+    "history": [
+      {"id": "HI-01", "url": "campus.example/timetable"},
+      {"id": "HI-02", "url": "campus.example/grades"},
+      {"id": "HI-03", "url": "news.example/front-page"},
+      {"id": "HI-04", "url": "video.example/networking-course"},
+      {"id": "HI-05", "url": "shop.example/keyboards"},
+      {"id": "HI-06", "url": "mail.example/inbox"},
+      {"id": "HI-07", "url": "bank.example/home"},
+      {"id": "HI-08", "url": "news.example/science"}
+    ]
+  },
+  "files": [
+    {"id": "F01", "name": "internship_report.docx"},
+    {"id": "F02", "name": "budget_2026.xlsx"},
+    {"id": "F03", "name": "family_photo.png"},
+    {"id": "F04", "name": "fictional_resume.pdf"},
+    {"id": "F05", "name": "networking_notes.md"},
+    {"id": "F06", "name": "lease_contract.pdf"},
+    {"id": "F07", "name": "final_project_slides.pptx"},
+    {"id": "F08", "name": "phone_backup.zip"},
+    {"id": "F09", "name": "!_do_not_open.docx", "decoy": true},
+    {"id": "F10", "name": "thesis_draft.docx"},
+    {"id": "F11", "name": "invoices.csv"},
+    {"id": "F12", "name": "playlist.txt"}
+  ],
+  "steps": [
+    {"t": 1, "action": "read_profile", "categories": ["credentials", "cookies", "history"]},
+    {"t": 4, "action": "block", "target": "F01"},
+    {"t": 5, "action": "block", "target": "F02"},
+    {"t": 6, "action": "block", "target": "F03"},
+    {"t": 7, "action": "block", "target": "F03"},
+    {"t": 8, "action": "block", "target": "F04"},
+    {"t": 10, "action": "block", "target": "F05"},
+    {"t": 11, "action": "block", "target": "F06"},
+    {"t": 13, "action": "block", "target": "F07"},
+    {"t": 14, "action": "block", "target": "F08"},
+    {"t": 16, "action": "block", "target": "F09"},
+    {"t": 17, "action": "block", "target": "F10"},
+    {"t": 19, "action": "block", "target": "F11"},
+    {"t": 20, "action": "block", "target": "F12"},
+    {"t": 32, "action": "restore", "target": "*"}
+  ]
+}

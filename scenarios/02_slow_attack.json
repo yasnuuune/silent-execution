@@ -1,0 +1,37 @@
+{
+  "id": "slow-attack",
+  "title": "Slow attack, cookies missing",
+  "description": "The profile contains no cookies. Blocks are fifteen seconds apart to stay under the burst rule: only the decoy file D03 gives the attack away.",
+  "detection": {"burst_threshold": 3, "window_s": 10},
+  "profile": {
+    "credentials": [
+      {"id": "ID-01", "site": "shop.example", "user": "lina.fictive"},
+      {"id": "ID-02", "site": "bank.example", "user": "l.fictive"}
+    ],
+    "history": [
+      {"id": "HI-01", "url": "campus.example/timetable"},
+      {"id": "HI-02", "url": "campus.example/grades"},
+      {"id": "HI-03", "url": "news.example/front-page"},
+      {"id": "HI-04", "url": "video.example/networking-course"},
+      {"id": "HI-05", "url": "shop.example/keyboards"}
+    ]
+  },
+  "files": [
+    {"id": "D01", "name": "thesis_chapter1.odt"},
+    {"id": "D02", "name": "thesis_chapter2.odt"},
+    {"id": "D03", "name": "!_archive_index.odt", "decoy": true},
+    {"id": "D04", "name": "lab_readings.csv"},
+    {"id": "D05", "name": "figures.zip"},
+    {"id": "D06", "name": "bibliography.bib"}
+  ],
+  "steps": [
+    {"t": 2, "action": "read_profile", "categories": ["credentials", "cookies", "history"]},
+    {"t": 10, "action": "block", "target": "D01"},
+    {"t": 25, "action": "block", "target": "D02"},
+    {"t": 40, "action": "block", "target": "D03"},
+    {"t": 55, "action": "block", "target": "D04"},
+    {"t": 70, "action": "block", "target": "D05"},
+    {"t": 85, "action": "block", "target": "D06"},
+    {"t": 100, "action": "restore", "target": "*"}
+  ]
+}

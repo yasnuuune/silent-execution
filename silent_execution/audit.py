@@ -1,160 +1,160 @@
-"""Contrôleur indépendant.
+"""Independent auditor.
 
-Il ne connaît ni le moteur ni le registre. Il reconstruit l'incident à partir
-du seul journal, puis compare ce qu'il trouve à ce que le journal annonce.
+It knows neither the engine nor the registry. It rebuilds the incident from the
+journal alone, then compares what it finds with what the journal claims.
 """
 
-from .journal import ORIGINE, empreinte, sceau_valide
+from .journal import ORIGIN, fingerprint, seal_is_valid
 
-_CHAMPS = ("id", "t", "action", "cible", "resultat", "empreinte", "precedent")
-
-
-class ErreurJournal(ValueError):
-    """Le document fourni n'est pas un journal Silent Execution."""
+_FIELDS = ("id", "t", "action", "target", "result", "fingerprint", "previous")
 
 
-def auditer(
-    evenements: object,
-    affirmation: int | None = None,
+class JournalError(ValueError):
+    """The document provided is not a Silent Execution journal."""
+
+
+def audit_journal(
+    events: object,
+    claim: int | None = None,
     *,
-    sceau: str | None = None,
-    cle: bytes | None = None,
+    seal: str | None = None,
+    key: bytes | None = None,
 ) -> dict:
-    """Vérifie un journal et, si elle est donnée, l'affirmation
-    « N fichiers ont été rendus indisponibles ».
+    """Checks a journal and, if given, the claim
+    "N files were made unavailable".
 
-    Le sceau n'est contrôlé que si une clé est fournie.
+    The seal is only checked when a key is provided.
     """
-    _controler_format(evenements)
-    anomalies = _verifier_chaine(evenements)
+    _check_format(events)
+    anomalies = _check_chain(events)
 
-    initial = dict(evenements[0]["details"].get("etats") or {})
-    etats = dict(initial)
-    tentatives: list[str] = []
-    changements: dict[str, list[str]] = {}
-    restaurations: list[str] = []
-    bloques = {cible for cible, etat in etats.items() if etat == "bloqué"}
-    pic = len(bloques)
+    initial = dict(events[0]["details"].get("states") or {})
+    states = dict(initial)
+    attempts: list[str] = []
+    changes: dict[str, list[str]] = {}
+    restorations: list[str] = []
+    blocked = {target for target, state in states.items() if state == "blocked"}
+    peak = len(blocked)
 
-    for evenement in evenements:
-        if evenement["action"] not in ("bloquer", "restaurer"):
+    for event in events:
+        if event["action"] not in ("block", "restore"):
             continue
-        cible, avant, apres = evenement["cible"], evenement.get("avant"), evenement.get("apres")
-        if avant != etats.get(cible):
+        target, before, after = event["target"], event.get("before"), event.get("after")
+        if before != states.get(target):
             anomalies.append(
-                f"{evenement['id']} annonce {cible} « {avant} » alors qu'il était « {etats.get(cible)} »."
+                f"{event['id']} says {target} was \"{before}\", but it was \"{states.get(target)}\"."
             )
-        if (avant != apres) != (evenement["resultat"] == "réussi"):
-            anomalies.append(f"{evenement['id']} : le résultat ne correspond pas aux états avant et après.")
+        if (before != after) != (event["result"] == "success"):
+            anomalies.append(f"{event['id']}: the result does not match the states before and after.")
 
-        if evenement["action"] == "bloquer":
-            tentatives.append(evenement["id"])
-            if avant != apres:
-                changements.setdefault(cible, []).append(evenement["id"])
-        elif avant != apres:
-            restaurations.append(evenement["id"])
+        if event["action"] == "block":
+            attempts.append(event["id"])
+            if before != after:
+                changes.setdefault(target, []).append(event["id"])
+        elif before != after:
+            restorations.append(event["id"])
 
-        if cible in etats:
-            etats[cible] = apres
-            (bloques.add if apres == "bloqué" else bloques.discard)(cible)
-        pic = max(pic, len(bloques))
+        if target in states:
+            states[target] = after
+            (blocked.add if after == "blocked" else blocked.discard)(target)
+        peak = max(peak, len(blocked))
 
-    fin = evenements[-1]
-    if fin["action"] != "fin":
-        anomalies.append("Le journal est incomplet : l'événement de fin manque.")
+    end = events[-1]
+    if end["action"] != "end":
+        anomalies.append("The journal is incomplete: the end event is missing.")
     else:
-        if fin["details"].get("etats") != etats:
-            anomalies.append("L'état final annoncé diffère de l'état reconstruit.")
-        annonces = fin["details"].get("compteurs")
-        annonces = annonces if isinstance(annonces, dict) else {}
-        reconstruits = {
-            "tentatives": len(tentatives),
-            "blocages_reels": sum(map(len, changements.values())),
-            "bloques_pic": pic,
-            "bloques_apres": len(bloques),
+        if end["details"].get("states") != states:
+            anomalies.append("The final state in the journal differs from the rebuilt state.")
+        claimed = end["details"].get("counters")
+        claimed = claimed if isinstance(claimed, dict) else {}
+        rebuilt = {
+            "attempts": len(attempts),
+            "actual_blocks": sum(map(len, changes.values())),
+            "blocked_peak": peak,
+            "blocked_after": len(blocked),
         }
-        for nom, valeur in reconstruits.items():
-            if annonces.get(nom) != valeur:
-                anomalies.append(f"Compteur « {nom} » : {annonces.get(nom)} annoncé, {valeur} reconstruit.")
+        for name, value in rebuilt.items():
+            if claimed.get(name) != value:
+                anomalies.append(f"Counter \"{name}\": {claimed.get(name)} in the journal, {value} rebuilt.")
 
-    etat_sceau = "non vérifié"
-    if cle is not None and not isinstance(sceau, str):
-        etat_sceau = "absent"
-        anomalies.append("Le sceau est absent : l'origine du journal n'est pas prouvée.")
-    elif cle is not None:
-        etat_sceau = "valide" if sceau_valide(evenements, sceau, cle) else "invalide"
-        if etat_sceau == "invalide":
-            anomalies.append("Le sceau ne correspond pas : journal modifié, ou scellé avec une autre clé.")
+    seal_status = "not checked"
+    if key is not None and not isinstance(seal, str):
+        seal_status = "absent"
+        anomalies.append("The seal is missing: the origin of the journal is not proven.")
+    elif key is not None:
+        seal_status = "valid" if seal_is_valid(events, seal, key) else "invalid"
+        if seal_status == "invalid":
+            anomalies.append("The seal does not match: the journal was modified, or sealed with another key.")
 
-    rapport = {
-        "integre": not anomalies,
-        "sceau": etat_sceau,
+    report = {
+        "intact": not anomalies,
+        "seal": seal_status,
         "anomalies": anomalies,
-        "tentatives": len(tentatives),
-        "fichiers_touches": len(changements),
-        "pic": pic,
-        "bloques_apres": len(bloques),
-        "etat_initial_retrouve": etats == initial,
-        "preuves_blocage": changements,
-        "preuves_restauration": restaurations,
-        "tentatives_ids": tentatives,
+        "attempts": len(attempts),
+        "files_affected": len(changes),
+        "peak": peak,
+        "blocked_after": len(blocked),
+        "initial_state_restored": states == initial,
+        "block_evidence": changes,
+        "restore_evidence": restorations,
+        "attempt_ids": attempts,
     }
-    if affirmation is not None:
-        rapport["affirmation"] = _juger(affirmation, rapport)
-    return rapport
+    if claim is not None:
+        report["claim"] = _judge(claim, report)
+    return report
 
 
-def ouvrir_document(document: object) -> tuple[object, str | None]:
-    """Sépare les événements du sceau d'un journal exporté."""
+def open_document(document: object) -> tuple[object, str | None]:
+    """Splits an exported journal into its events and its seal."""
     if not isinstance(document, dict):
-        raise ErreurJournal("Ce fichier n'est pas un journal exporté par Silent Execution.")
-    return document.get("evenements"), document.get("sceau")
+        raise JournalError("This file is not a journal exported by Silent Execution.")
+    return document.get("events"), document.get("seal")
 
 
-def _juger(affirmation: int, rapport: dict) -> dict:
-    reel = rapport["fichiers_touches"]
-    preuves = [ids[0] for ids in rapport["preuves_blocage"].values()]
-    if rapport["anomalies"]:
+def _judge(claim: int, report: dict) -> dict:
+    actual = report["files_affected"]
+    evidence = [ids[0] for ids in report["block_evidence"].values()]
+    if report["anomalies"]:
         return {
-            "verdict": "indéterminée",
-            "explication": "Le journal présente des anomalies, il ne peut pas servir de preuve.",
-            "preuves": [],
+            "verdict": "undetermined",
+            "explanation": "The journal has anomalies, so it cannot be used as evidence.",
+            "evidence": [],
         }
-    constat = (
-        f"Tentatives au journal : {rapport['tentatives']}. "
-        f"Fichiers distincts ayant réellement changé d'état : {reel}."
+    finding = (
+        f"Attempts in the journal: {report['attempts']}. "
+        f"Distinct files that actually changed state: {actual}."
     )
-    if affirmation == reel:
+    if claim == actual:
         return {
-            "verdict": "confirmée",
-            "explication": constat,
-            "preuves": preuves,
+            "verdict": "confirmed",
+            "explanation": finding,
+            "evidence": evidence,
         }
-    if affirmation == rapport["tentatives"]:
-        constat += " L'affirmation compte les tentatives au lieu des fichiers."
-    return {"verdict": "réfutée", "explication": constat, "preuves": preuves}
+    if claim == report["attempts"]:
+        finding += " The claim counts attempts instead of files."
+    return {"verdict": "refuted", "explanation": finding, "evidence": evidence}
 
 
-def _controler_format(evenements: object) -> None:
-    valide = isinstance(evenements, list) and evenements and all(
+def _check_format(events: object) -> None:
+    valid = isinstance(events, list) and events and all(
         isinstance(e, dict)
-        and all(champ in e for champ in _CHAMPS)
+        and all(field in e for field in _FIELDS)
         and isinstance(e.get("details"), dict)
-        and isinstance(e["cible"], str)
-        and isinstance(e["empreinte"], str)
-        for e in evenements
+        and isinstance(e["target"], str)
+        and isinstance(e["fingerprint"], str)
+        for e in events
     )
-    if not valide or not isinstance(evenements[0]["details"].get("etats"), dict):
-        raise ErreurJournal("Ce fichier n'est pas un journal exporté par Silent Execution.")
+    if not valid or not isinstance(events[0]["details"].get("states"), dict):
+        raise JournalError("This file is not a journal exported by Silent Execution.")
 
 
-def _verifier_chaine(evenements: list[dict]) -> list[str]:
+def _check_chain(events: list[dict]) -> list[str]:
     anomalies = []
-    precedent = ORIGINE
-    for evenement in evenements:
-        if evenement["precedent"] != precedent:
-            anomalies.append(f"{evenement['id']} : un événement précédent a été retiré, ajouté ou déplacé.")
-        if empreinte(evenement) != evenement["empreinte"]:
-            anomalies.append(f"{evenement['id']} : le contenu a été modifié après l'enregistrement.")
-        precedent = evenement["empreinte"]
+    previous = ORIGIN
+    for event in events:
+        if event["previous"] != previous:
+            anomalies.append(f"{event['id']}: an earlier event was removed, added or moved.")
+        if fingerprint(event) != event["fingerprint"]:
+            anomalies.append(f"{event['id']}: the content was modified after it was recorded.")
+        previous = event["fingerprint"]
     return anomalies

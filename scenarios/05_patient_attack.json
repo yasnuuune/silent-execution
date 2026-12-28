@@ -1,0 +1,31 @@
+{
+  "id": "patient-attack",
+  "title": "Patient attack, no decoy",
+  "description": "One file is blocked every fifteen seconds and no trap file is in place. Only tracking the files that are never released reveals the attack.",
+  "profile": {},
+  "files": [
+    {"id": "P01", "name": "contracts.zip"},
+    {"id": "P02", "name": "invoice_january.pdf"},
+    {"id": "P03", "name": "invoice_february.pdf"},
+    {"id": "P04", "name": "invoice_march.pdf"},
+    {"id": "P05", "name": "floor_plan.dwg"},
+    {"id": "P06", "name": "inventory.xlsx"},
+    {"id": "P07", "name": "fictional_payroll.ods"},
+    {"id": "P08", "name": "client_quote.docx"},
+    {"id": "P09", "name": "planning.ics"},
+    {"id": "P10", "name": "archives_2025.tar"}
+  ],
+  "steps": [
+    {"t": 10, "action": "block", "target": "P01"},
+    {"t": 25, "action": "block", "target": "P02"},
+    {"t": 40, "action": "block", "target": "P03"},
+    {"t": 55, "action": "block", "target": "P04"},
+    {"t": 70, "action": "block", "target": "P05"},
+    {"t": 85, "action": "block", "target": "P06"},
+    {"t": 100, "action": "block", "target": "P07"},
+    {"t": 115, "action": "block", "target": "P08"},
+    {"t": 130, "action": "block", "target": "P09"},
+    {"t": 145, "action": "block", "target": "P10"},
+    {"t": 160, "action": "restore", "target": "*"}
+  ]
+}

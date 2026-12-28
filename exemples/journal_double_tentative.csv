@@ -1,6 +1,0 @@
-﻿id,heure,t,acteur,action,cible,resultat,avant,apres,technique,message,empreinte
-E0001,2026-12-28T10:00:00+01:00,0,système,début,double-tentative,réussi,,,T1204.002,"Simulation lancée. Disponibles : 1, bloqués : 0.",e7410b639ad28fed6b2e7c4f661a7d6626e5c856e8a14aaeb6d48159502ec2dc
-E0002,2026-12-28T10:00:02+01:00,2,calculatrice,bloquer,F01,réussi,disponible,bloqué,T1486,F01 passe de « disponible » à « bloqué ».,13cdbbb09428544bf55d0f837587fd99e299d6723804c362b9c5ffd6bd961509
-E0003,2026-12-28T10:00:05+01:00,5,calculatrice,bloquer,F01,sans effet,bloqué,bloqué,T1486,"F01 était déjà bloqué, aucun changement.",9321e925159f024e055407976bba4099010370b7cafad1de1914e117cda9b575
-E0004,2026-12-28T10:00:09+01:00,9,défense,restaurer,F01,réussi,bloqué,disponible,,"F01 revient à son état initial, « disponible ».",32243c185769d80935fb12dbbfbf6b7d0d18b7ea2f169d4489cdfd4782dadc96
-E0005,2026-12-28T10:00:09+01:00,9,système,fin,double-tentative,réussi,,,,"Fin du rejeu. Disponibles : 1, bloqués : 0.",dedde5df795dd93144bda38ad22ecf86085e8f47c574c9cb7525f7620adcb2a1

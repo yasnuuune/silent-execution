@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -9,22 +9,22 @@
   <script src="app.js" defer></script>
 </head>
 <body>
-  <aside class="poste" aria-label="Calculatrice et journal">
-    <div class="ruban" id="ruban" tabindex="0" role="region" aria-label="Journal des événements">
-      <p class="ruban-vide" id="ruban-vide">Le journal s'imprime ici pendant la simulation.</p>
+  <aside class="desk" aria-label="Calculator and journal">
+    <div class="tape" id="tape" tabindex="0" role="region" aria-label="Event journal">
+      <p class="tape-empty" id="tape-empty">The journal prints here during the simulation.</p>
       <ol id="journal"></ol>
     </div>
-    <section class="machine" aria-label="Calculatrice">
-      <div class="ecran">
-        <input id="expression" aria-label="Calcul" autocomplete="off" spellcheck="false" maxlength="120" placeholder="0">
+    <section class="machine" aria-label="Calculator">
+      <div class="screen">
+        <input id="expression" aria-label="Calculation" autocomplete="off" spellcheck="false" maxlength="120" placeholder="0">
         <output id="note" for="expression"></output>
       </div>
-      <div class="touches" id="touches"></div>
-      <div class="declencheur">
-        <p id="consigne">La touche = calcule, puis lance la simulation.</p>
-        <div id="commandes" class="commandes" hidden>
-          <button id="suivant" type="button">Étape suivante</button>
-          <button id="terminer" type="button">Aller à la fin</button>
+      <div class="keys" id="keys"></div>
+      <div class="trigger">
+        <p id="hint">The = key calculates, then starts the simulation.</p>
+        <div id="controls" class="controls" hidden>
+          <button id="next" type="button">Next step</button>
+          <button id="skip" type="button">Skip to the end</button>
         </div>
       </div>
     </section>
@@ -33,163 +33,163 @@
   <main>
     <header>
       <h1>Silent Execution</h1>
-      <p>Derrière une calculatrice qui fonctionne, un incident de rançongiciel se rejoue. Les fichiers, le profil et le blocage sont fictifs et restent en mémoire.</p>
+      <p>Behind a working calculator, a ransomware incident is replayed. The files, the profile and the blocking are fictional and stay in memory.</p>
     </header>
 
-    <section class="reglages" aria-label="Réglages">
-      <label>Scénario <select id="scenario"></select></label>
-      <label class="bouton">Importer… <input id="ouvrir" type="file" accept=".json,application/json"></label>
+    <section class="settings" aria-label="Settings">
+      <label>Scenario <select id="scenario"></select></label>
+      <label class="button">Import… <input id="open" type="file" accept=".json,application/json"></label>
       <fieldset>
-        <legend>Défense</legend>
-        <label><input type="radio" name="defense" value="aucune" checked> Aucune</label>
+        <legend>Defense</legend>
+        <label><input type="radio" name="defense" value="none" checked> None</label>
         <label><input type="radio" name="defense" value="simple"> Simple</label>
-        <label><input type="radio" name="defense" value="avancee"> Avancée</label>
-        <label><input type="radio" name="defense" value="apprise"> Apprise</label>
+        <label><input type="radio" name="defense" value="advanced"> Advanced</label>
+        <label><input type="radio" name="defense" value="learned"> Learned</label>
       </fieldset>
-      <label>Vitesse
-        <select id="vitesse">
-          <option value="24000">Lente</option>
-          <option value="9000" selected>Normale</option>
-          <option value="0">Immédiate</option>
-          <option value="pas">Pas à pas</option>
+      <label>Speed
+        <select id="speed">
+          <option value="24000">Slow</option>
+          <option value="9000" selected>Normal</option>
+          <option value="0">Instant</option>
+          <option value="step">Step by step</option>
         </select>
       </label>
       <p id="description"></p>
-      <p id="erreur" class="erreur" role="alert" hidden></p>
+      <p id="error" class="error" role="alert" hidden></p>
     </section>
 
-    <section id="explication" class="explication" aria-live="polite" hidden>
-      <h2 id="explication-titre"></h2>
-      <p id="explication-quoi"></p>
-      <p id="explication-pourquoi"></p>
+    <section id="explanation" class="explanation" aria-live="polite" hidden>
+      <h2 id="explanation-title"></h2>
+      <p id="explanation-what"></p>
+      <p id="explanation-why"></p>
     </section>
 
     <section aria-labelledby="t-prediction">
-      <h2 id="t-prediction">Votre prédiction</h2>
-      <p class="aide">Annoncez le résultat avant de lancer. Il sera comparé au journal.</p>
-      <div class="defile">
+      <h2 id="t-prediction">Your prediction</h2>
+      <p class="help">Announce the result before starting. It will be compared with the journal.</p>
+      <div class="scroll">
         <table class="prediction">
-          <thead><tr><th scope="col">Mesure</th><th scope="col">Prévu</th><th scope="col">Obtenu</th><th scope="col">Écart</th></tr></thead>
+          <thead><tr><th scope="col">Measure</th><th scope="col">Predicted</th><th scope="col">Actual</th><th scope="col">Difference</th></tr></thead>
           <tbody id="prediction"></tbody>
         </table>
       </div>
     </section>
 
-    <section aria-labelledby="t-fichiers">
-      <h2 id="t-fichiers">Fichiers fictifs</h2>
-      <p class="compte" id="compte" aria-live="polite"></p>
-      <ul class="fichiers" id="fichiers"></ul>
+    <section aria-labelledby="t-files">
+      <h2 id="t-files">Fictional files</h2>
+      <p class="tally" id="tally" aria-live="polite"></p>
+      <ul class="files" id="files"></ul>
     </section>
 
     <div class="duo">
-      <section aria-labelledby="t-compteurs">
-        <h2 id="t-compteurs">Avant et après l'incident</h2>
+      <section aria-labelledby="t-counters">
+        <h2 id="t-counters">Before and after the incident</h2>
         <table>
-          <thead><tr><th scope="col">État</th><th scope="col">Avant</th><th scope="col">Au pic</th><th scope="col">Après</th></tr></thead>
-          <tbody id="compteurs"></tbody>
+          <thead><tr><th scope="col">State</th><th scope="col">Before</th><th scope="col">At peak</th><th scope="col">After</th></tr></thead>
+          <tbody id="counters"></tbody>
         </table>
       </section>
-      <section aria-labelledby="t-profil">
-        <h2 id="t-profil">Profil navigateur lu</h2>
+      <section aria-labelledby="t-profile">
+        <h2 id="t-profile">Browser profile read</h2>
         <table>
-          <thead><tr><th scope="col">Catégorie</th><th scope="col">Entrées traitées</th></tr></thead>
-          <tbody id="profil"></tbody>
+          <thead><tr><th scope="col">Category</th><th scope="col">Entries read</th></tr></thead>
+          <tbody id="profile"></tbody>
         </table>
       </section>
     </div>
 
-    <div id="analyse" hidden>
+    <div id="analysis" hidden>
       <section aria-labelledby="t-defense">
-        <h2 id="t-defense">Ce que la défense change</h2>
-        <p class="aide" id="conclusion"></p>
-        <div class="legende" aria-hidden="true">
-          <span><i class="trait aucune"></i>Aucune défense</span>
-          <span><i class="trait simple"></i>Défense simple</span>
-          <span><i class="trait avancee"></i>Défense avancée</span>
-          <span><i class="trait apprise"></i>Défense apprise</span>
+        <h2 id="t-defense">What the defense changes</h2>
+        <p class="help" id="conclusion"></p>
+        <div class="legend" aria-hidden="true">
+          <span><i class="stroke none"></i>No defense</span>
+          <span><i class="stroke simple"></i>Simple defense</span>
+          <span><i class="stroke advanced"></i>Advanced defense</span>
+          <span><i class="stroke learned"></i>Learned defense</span>
         </div>
-        <figure id="graphe"></figure>
-        <div class="defile">
+        <figure id="timeline"></figure>
+        <div class="scroll">
           <table>
-            <thead><tr><th scope="col">Même scénario</th><th scope="col">Aucune</th><th scope="col">Simple</th><th scope="col">Avancée</th><th scope="col">Apprise</th></tr></thead>
-            <tbody id="comparaison"></tbody>
+            <thead><tr><th scope="col">Same scenario</th><th scope="col">None</th><th scope="col">Simple</th><th scope="col">Advanced</th><th scope="col">Learned</th></tr></thead>
+            <tbody id="comparison"></tbody>
           </table>
         </div>
       </section>
 
       <section aria-labelledby="t-audit">
-        <h2 id="t-audit">Audit du journal</h2>
-        <p class="aide">Le contrôleur reconstruit l'incident à partir du seul journal, sans interroger le simulateur.</p>
-        <form id="audit" class="affirmation">
-          <label>Un rapport affirme que <input id="affirmation" type="number" min="0" max="20000" step="1" required> fichiers ont été rendus indisponibles.</label>
-          <button type="submit">Vérifier</button>
+        <h2 id="t-audit">Journal audit</h2>
+        <p class="help">The auditor rebuilds the incident from the journal alone, without asking the simulator.</p>
+        <form id="audit" class="claim">
+          <label>A report claims that <input id="claim" type="number" min="0" max="20000" step="1" required> files were made unavailable.</label>
+          <button type="submit">Check</button>
         </form>
         <div class="actions">
-          <label class="bouton">Auditer un journal exporté… <input id="ouvrir-journal" type="file" accept=".json,application/json"></label>
-          <button type="button" id="export-json">Exporter en JSON</button>
-          <button type="button" id="export-csv">Exporter en CSV</button>
+          <label class="button">Audit an exported journal… <input id="open-journal" type="file" accept=".json,application/json"></label>
+          <button type="button" id="export-json">Export as JSON</button>
+          <button type="button" id="export-csv">Export as CSV</button>
         </div>
-        <h3>Le mettre à l'épreuve</h3>
-        <p class="aide">Un faussaire modifie une copie du journal. Le débutant réécrit une ligne. L'expert efface un fichier entier, puis recalcule toutes les empreintes.</p>
+        <h3>Put it to the test</h3>
+        <p class="help">A forger edits a copy of the journal. The beginner rewrites one line. The expert erases a whole file, then recomputes every fingerprint.</p>
         <div class="actions">
-          <button type="button" class="faussaire" data-faussaire="debutant">Falsifier en débutant</button>
-          <button type="button" class="faussaire" data-faussaire="expert">Falsifier en expert</button>
+          <button type="button" class="forger" data-forger="beginner">Forge as a beginner</button>
+          <button type="button" class="forger" data-forger="expert">Forge as an expert</button>
         </div>
         <div id="verdict" class="verdict" aria-live="polite"></div>
       </section>
 
       <section aria-labelledby="t-attack">
-        <h2 id="t-attack">Techniques MITRE ATT&amp;CK représentées</h2>
-        <div class="defile">
+        <h2 id="t-attack">MITRE ATT&amp;CK techniques represented</h2>
+        <div class="scroll">
           <table>
-            <thead><tr><th scope="col">Technique</th><th scope="col">Nom</th><th scope="col">Dans la simulation</th><th scope="col">Événements</th></tr></thead>
+            <thead><tr><th scope="col">Technique</th><th scope="col">Name</th><th scope="col">In the simulation</th><th scope="col">Events</th></tr></thead>
             <tbody id="techniques"></tbody>
           </table>
         </div>
       </section>
     </div>
 
-    <section aria-labelledby="t-campagne" class="campagne">
-      <h2 id="t-campagne">Banc d'essai des défenses</h2>
-      <p class="aide">Un seul scénario ne prouve rien. Le banc tire au sort des attaques et des activités légitimes, puis compte les attaques arrêtées et les fausses alertes. La même graine redonne les mêmes scénarios.</p>
-      <form id="campagne" class="affirmation">
-        <label>Scénarios <input id="nombre" type="number" min="50" max="1000" value="300" required></label>
-        <label>Graine <input id="graine" type="number" min="0" max="999999" value="2026" required></label>
-        <button type="submit" id="mesurer">Mesurer les défenses</button>
+    <section aria-labelledby="t-benchmark" class="benchmark">
+      <h2 id="t-benchmark">Defense benchmark</h2>
+      <p class="help">A single scenario proves nothing. The benchmark draws random attacks and legitimate activity, then counts the attacks stopped and the false alarms. The same seed gives the same scenarios.</p>
+      <form id="benchmark" class="claim">
+        <label>Scenarios <input id="count" type="number" min="50" max="1000" value="300" required></label>
+        <label>Seed <input id="seed" type="number" min="0" max="999999" value="2026" required></label>
+        <button type="submit" id="measure">Measure the defenses</button>
       </form>
-      <p id="erreur-campagne" class="erreur" role="alert" hidden></p>
-      <div id="resultat-campagne" hidden>
-        <p id="bilan" aria-live="polite"></p>
-        <h3>Compromis selon le seuil</h3>
-        <p class="aide">Chaque point est un réglage de la défense, du plus nerveux au plus tolérant. Plus un point est en bas à gauche, meilleure est la défense.</p>
-        <div class="legende" aria-hidden="true">
-          <span><i class="trait simple"></i>Défense simple</span>
-          <span><i class="trait avancee"></i>Défense avancée</span>
-          <span><i class="trait apprise"></i>Défense apprise</span>
+      <p id="error-benchmark" class="error" role="alert" hidden></p>
+      <div id="result-benchmark" hidden>
+        <p id="headline" aria-live="polite"></p>
+        <h3>Trade-off by threshold</h3>
+        <p class="help">Each point is one setting of the defense, from the most nervous to the most tolerant. The closer a point is to the bottom left, the better the defense.</p>
+        <div class="legend" aria-hidden="true">
+          <span><i class="stroke simple"></i>Simple defense</span>
+          <span><i class="stroke advanced"></i>Advanced defense</span>
+          <span><i class="stroke learned"></i>Learned defense</span>
         </div>
-        <figure id="compromis"></figure>
-        <h3>Postes isolés par type d'activité</h3>
-        <p class="aide">Entre parenthèses, l'intervalle de confiance à 95 %. L'attaque déguisée n'a jamais été montrée à la défense apprise : elle bloque et libère des fichiers appâts pour imiter une sauvegarde.</p>
-        <div class="defile">
+        <figure id="tradeoff"></figure>
+        <h3>Machines isolated by type of activity</h3>
+        <p class="help">The 95% confidence interval is in parentheses. The learned defense was never shown the disguised attack, which blocks and releases bait files to imitate a backup.</p>
+        <div class="scroll">
           <table>
-            <thead><tr><th scope="col">Activité</th><th scope="col">Résultat voulu</th><th scope="col">Simple</th><th scope="col">Avancée</th><th scope="col">Apprise</th></tr></thead>
-            <tbody id="familles"></tbody>
+            <thead><tr><th scope="col">Activity</th><th scope="col">Desired result</th><th scope="col">Simple</th><th scope="col">Advanced</th><th scope="col">Learned</th></tr></thead>
+            <tbody id="families"></tbody>
           </table>
         </div>
-        <h3>Ce que la défense a appris</h3>
-        <p class="aide">Personne n'a écrit ces poids : ils viennent de l'entraînement. Un poids positif augmente le risque estimé, un poids négatif le réduit.</p>
-        <div class="defile">
+        <h3>What the defense learned</h3>
+        <p class="help">Nobody wrote these weights: they come from training. A positive weight raises the estimated risk, a negative one lowers it.</p>
+        <div class="scroll">
           <table>
-            <thead><tr><th scope="col">Ce qu'elle observe</th><th scope="col">Poids</th><th scope="col">Effet</th></tr></thead>
-            <tbody id="poids"></tbody>
+            <thead><tr><th scope="col">What it observes</th><th scope="col">Weight</th><th scope="col">Effect</th></tr></thead>
+            <tbody id="weight"></tbody>
           </table>
         </div>
-        <details class="valeurs">
-          <summary>Voir les mesures de chaque seuil</summary>
-          <div class="defile">
+        <details class="values">
+          <summary>See the measurements for every threshold</summary>
+          <div class="scroll">
             <table>
-              <thead><tr><th scope="col">Défense et seuil</th><th scope="col">Attaques détectées</th><th scope="col">Fausses alertes</th><th scope="col">Fichiers perdus</th></tr></thead>
-              <tbody id="seuils"></tbody>
+              <thead><tr><th scope="col">Defense and threshold</th><th scope="col">Attacks detected</th><th scope="col">False alarms</th><th scope="col">Files lost</th></tr></thead>
+              <tbody id="thresholds"></tbody>
             </table>
           </div>
         </details>

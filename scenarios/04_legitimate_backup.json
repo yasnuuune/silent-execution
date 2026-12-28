@@ -1,0 +1,29 @@
+{
+  "id": "legitimate-backup",
+  "title": "Legitimate backup",
+  "kind": "legitimate",
+  "description": "A backup program blocks each file for one second, then releases it. This is not an attack: a good defense must let it work.",
+  "profile": {},
+  "files": [
+    {"id": "S01", "name": "networking_course.pdf"},
+    {"id": "S02", "name": "security_course.pdf"},
+    {"id": "S03", "name": "docker_lab.md"},
+    {"id": "S04", "name": "summer_photos.zip"},
+    {"id": "S05", "name": "accounts_2026.ods"},
+    {"id": "S06", "name": "reading_list.txt"}
+  ],
+  "steps": [
+    {"t": 2, "action": "block", "target": "S01"},
+    {"t": 3, "action": "restore", "target": "S01"},
+    {"t": 4, "action": "block", "target": "S02"},
+    {"t": 5, "action": "restore", "target": "S02"},
+    {"t": 6, "action": "block", "target": "S03"},
+    {"t": 7, "action": "restore", "target": "S03"},
+    {"t": 8, "action": "block", "target": "S04"},
+    {"t": 9, "action": "restore", "target": "S04"},
+    {"t": 10, "action": "block", "target": "S05"},
+    {"t": 11, "action": "restore", "target": "S05"},
+    {"t": 12, "action": "block", "target": "S06"},
+    {"t": 13, "action": "restore", "target": "S06"}
+  ]
+}

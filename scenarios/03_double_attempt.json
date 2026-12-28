@@ -1,0 +1,15 @@
+{
+  "id": "double-attempt",
+  "title": "Double attempt on F01",
+  "description": "Official test case: a single file, two block attempts, then a restore.",
+  "detection": {"burst_threshold": 3, "window_s": 10},
+  "profile": {},
+  "files": [
+    {"id": "F01", "name": "only_document.txt"}
+  ],
+  "steps": [
+    {"t": 2, "action": "block", "target": "F01"},
+    {"t": 5, "action": "block", "target": "F01"},
+    {"t": 9, "action": "restore", "target": "F01"}
+  ]
+}

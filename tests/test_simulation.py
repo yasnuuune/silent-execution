@@ -4,335 +4,340 @@ import unittest
 from datetime import datetime, timezone
 from pathlib import Path
 
-from silent_execution.audit import ErreurJournal, auditer, ouvrir_document
-from silent_execution.apprentissage import entrainer
-from silent_execution.campagne import FAMILLES_INEDITES, GRAINE_ENTRAINEMENT, evaluer, generer
-from silent_execution.comportement import Comportement, Modele, charger_modele
+from silent_execution.audit import JournalError, audit_journal, open_document
+from silent_execution.behavior import Behavior, Model, load_model
+from silent_execution.benchmark import (
+    TRAINING_SEED,
+    UNSEEN_FAMILIES,
+    evaluate,
+    generate,
+)
 from silent_execution.detection import DEFENSES
-from silent_execution.falsification import FalsificationImpossible, debutant, expert
-from silent_execution.journal import empreinte, en_csv, sceller
-from silent_execution.moteur import rejouer
-from silent_execution.scenario import ErreurScenario, charger, depuis_dict
+from silent_execution.engine import simulate
+from silent_execution.forgery import ForgeryImpossible, beginner, expert
+from silent_execution.journal import fingerprint, seal_journal, to_csv
+from silent_execution.scenario import ScenarioError, from_dict, load_scenario
+from silent_execution.training import train
 
-RACINE = Path(__file__).parent.parent
-DEBUT = datetime(2026, 12, 28, 10, 0, tzinfo=timezone.utc)
+ROOT = Path(__file__).parent.parent
+START = datetime(2026, 12, 28, 10, 0, tzinfo=timezone.utc)
 
 
-def scenario(etapes, fichiers=("F01",), profil=None, **options):
-    return depuis_dict({
+def scenario(steps, files=("F01",), profile=None, **options):
+    return from_dict({
         "id": "test",
-        "profil": profil or {},
-        "fichiers": [f if isinstance(f, dict) else {"id": f} for f in fichiers],
-        "etapes": etapes,
+        "profile": profile or {},
+        "files": [f if isinstance(f, dict) else {"id": f} for f in files],
+        "steps": steps,
         **options,
     })
 
 
-def bloquer(t, cible):
-    return {"t": t, "action": "bloquer", "cible": cible}
+def block(t, target):
+    return {"t": t, "action": "block", "target": target}
 
 
-class TestCasDuSujet(unittest.TestCase):
-    """Cas de test officiel : F01, deux blocages puis une restauration."""
+class TestOfficialCase(unittest.TestCase):
+    """Official test case: F01, two block attempts, then a restore."""
 
     def setUp(self):
-        self.rejeu = rejouer(charger(RACINE / "scenarios/03_double_tentative.json"), defense="aucune", debut=DEBUT)
+        self.replay = simulate(load_scenario(ROOT / "scenarios/03_double_attempt.json"), defense="none", start=START)
 
-    def test_un_seul_fichier_indisponible_pour_deux_tentatives(self):
-        self.assertEqual(self.rejeu.compteurs["tentatives"], 2)
-        self.assertEqual(self.rejeu.compteurs["blocages_reels"], 1)
-        self.assertEqual(self.rejeu.compteurs["bloques_pic"], 1)
-        self.assertEqual(self.rejeu.compteurs["bloques_apres"], 0)
+    def test_two_attempts_one_unavailable_file(self):
+        self.assertEqual(self.replay.counters["attempts"], 2)
+        self.assertEqual(self.replay.counters["actual_blocks"], 1)
+        self.assertEqual(self.replay.counters["blocked_peak"], 1)
+        self.assertEqual(self.replay.counters["blocked_after"], 0)
 
-    def test_etats_apres_chaque_evenement(self):
-        etapes = [(e["avant"], e["apres"], e["resultat"]) for e in self.rejeu.evenements[1:4]]
-        self.assertEqual(etapes, [
-            ("disponible", "bloqué", "réussi"),
-            ("bloqué", "bloqué", "sans effet"),
-            ("bloqué", "disponible", "réussi"),
+    def test_states_after_each_event(self):
+        steps = [(e["before"], e["after"], e["result"]) for e in self.replay.events[1:4]]
+        self.assertEqual(steps, [
+            ("available", "blocked", "success"),
+            ("blocked", "blocked", "no effect"),
+            ("blocked", "available", "success"),
         ])
 
-    def test_le_controleur_refute_deux_fichiers(self):
-        rapport = auditer(self.rejeu.evenements, affirmation=2)
-        self.assertEqual(rapport["affirmation"]["verdict"], "réfutée")
-        self.assertEqual(rapport["preuves_blocage"], {"F01": ["E0002"]})
-        self.assertEqual(rapport["preuves_restauration"], ["E0004"])
-        self.assertTrue(rapport["etat_initial_retrouve"])
-        self.assertEqual(auditer(self.rejeu.evenements, 1)["affirmation"]["verdict"], "confirmée")
+    def test_auditor_refutes_two_files(self):
+        report = audit_journal(self.replay.events, claim=2)
+        self.assertEqual(report["claim"]["verdict"], "refuted")
+        self.assertEqual(report["block_evidence"], {"F01": ["E0002"]})
+        self.assertEqual(report["restore_evidence"], ["E0004"])
+        self.assertTrue(report["initial_state_restored"])
+        self.assertEqual(audit_journal(self.replay.events, 1)["claim"]["verdict"], "confirmed")
 
 
-class TestProfil(unittest.TestCase):
-    def test_categorie_absente_differente_de_vide(self):
-        s = scenario([{"t": 0, "action": "lire_profil"}], profil={"identifiants": [{}, {}], "cookies": []})
-        compteurs = rejouer(s, defense="aucune").compteurs
-        self.assertEqual(compteurs["entrees_lues"], {"identifiants": 2, "cookies": 0, "historique": None})
+class TestProfile(unittest.TestCase):
+    def test_missing_category_differs_from_empty(self):
+        s = scenario([{"t": 0, "action": "read_profile"}], profile={"credentials": [{}, {}], "cookies": []})
+        counters = simulate(s, defense="none").counters
+        self.assertEqual(counters["entries_read"], {"credentials": 2, "cookies": 0, "history": None})
 
-    def test_le_journal_ne_contient_pas_les_entrees(self):
-        s = scenario([{"t": 0, "action": "lire_profil"}], profil={"identifiants": [{"secret": "valeur-inventee"}]})
-        self.assertNotIn("valeur-inventee", json.dumps(rejouer(s, defense="simple").evenements))
+    def test_journal_does_not_contain_the_entries(self):
+        s = scenario([{"t": 0, "action": "read_profile"}], profile={"credentials": [{"secret": "made-up-value"}]})
+        self.assertNotIn("made-up-value", json.dumps(simulate(s, defense="simple").events))
 
 
-class TestMoteur(unittest.TestCase):
-    def test_rejeu_identique(self):
-        s = charger(RACINE / "scenarios/01_attaque_eclair.json")
-        self.assertEqual(rejouer(s, defense="simple", debut=DEBUT), rejouer(s, defense="simple", debut=DEBUT))
+class TestEngine(unittest.TestCase):
+    def test_identical_replay(self):
+        s = load_scenario(ROOT / "scenarios/01_flash_attack.json")
+        self.assertEqual(simulate(s, defense="simple", start=START), simulate(s, defense="simple", start=START))
 
-    def test_cible_inconnue_ne_change_rien(self):
-        rejeu = rejouer(scenario([bloquer(0, "F99")]), defense="aucune")
-        self.assertEqual(rejeu.compteurs["bloques_pic"], 0)
-        self.assertEqual(rejeu.evenements[1]["resultat"], "inconnu")
-        self.assertTrue(auditer(rejeu.evenements)["integre"])
+    def test_unknown_target_changes_nothing(self):
+        replay = simulate(scenario([block(0, "F99")]), defense="none")
+        self.assertEqual(replay.counters["blocked_peak"], 0)
+        self.assertEqual(replay.events[1]["result"], "unknown")
+        self.assertTrue(audit_journal(replay.events)["intact"])
 
-    def test_fichier_bloque_au_depart_retrouve_son_etat_initial(self):
-        s = scenario([bloquer(0, "F01"), {"t": 1, "action": "restaurer", "cible": "*"}],
-                     fichiers=[{"id": "F01", "etat": "bloqué"}, "F02"])
-        rejeu = rejouer(s, defense="aucune")
-        self.assertEqual((rejeu.compteurs["bloques_avant"], rejeu.compteurs["bloques_apres"]), (1, 1))
-        self.assertEqual(rejeu.compteurs["blocages_reels"], 0)
-        self.assertTrue(auditer(rejeu.evenements)["etat_initial_retrouve"])
+    def test_initially_blocked_file_returns_to_its_initial_state(self):
+        s = scenario([block(0, "F01"), {"t": 1, "action": "restore", "target": "*"}],
+                     files=[{"id": "F01", "state": "blocked"}, "F02"])
+        replay = simulate(s, defense="none")
+        self.assertEqual((replay.counters["blocked_before"], replay.counters["blocked_after"]), (1, 1))
+        self.assertEqual(replay.counters["actual_blocks"], 0)
+        self.assertTrue(audit_journal(replay.events)["initial_state_restored"])
 
-    def test_etapes_remises_dans_l_ordre(self):
-        rejeu = rejouer(scenario([{"t": 5, "action": "restaurer", "cible": "F01"}, bloquer(1, "F01")]), defense="aucune")
-        self.assertEqual(rejeu.compteurs["bloques_apres"], 0)
+    def test_steps_are_sorted(self):
+        replay = simulate(scenario([{"t": 5, "action": "restore", "target": "F01"}, block(1, "F01")]), defense="none")
+        self.assertEqual(replay.counters["blocked_after"], 0)
 
 
 class TestDefense(unittest.TestCase):
-    def regles(self, s, defense="simple"):
-        return [e["cible"] for e in rejouer(s, defense=defense).evenements if e["action"] == "alerte"]
+    def rules(self, s, defense="simple"):
+        return [e["target"] for e in simulate(s, defense=defense).events if e["action"] == "alert"]
 
-    def test_sauvegarde_coupee_par_la_defense_simple_seulement(self):
-        s = charger(RACINE / "scenarios/04_sauvegarde_legitime.json")
-        self.assertEqual(self.regles(s, "simple"), ["RAFALE"])
-        self.assertEqual(self.regles(s, "avancee"), [])
+    def test_backup_cut_off_by_simple_defense_only(self):
+        s = load_scenario(ROOT / "scenarios/04_legitimate_backup.json")
+        self.assertEqual(self.rules(s, "simple"), ["BURST"])
+        self.assertEqual(self.rules(s, "advanced"), [])
 
-    def test_attaque_patiente_vue_par_la_defense_avancee_seulement(self):
-        s = charger(RACINE / "scenarios/05_attaque_patiente.json")
-        self.assertEqual(self.regles(s, "simple"), [])
-        self.assertEqual(self.regles(s, "avancee"), ["ACCUMULATION"])
-        self.assertEqual(rejouer(s, defense="avancee").compteurs["blocages_reels"], 5)
+    def test_patient_attack_seen_by_advanced_defense_only(self):
+        s = load_scenario(ROOT / "scenarios/05_patient_attack.json")
+        self.assertEqual(self.rules(s, "simple"), [])
+        self.assertEqual(self.rules(s, "advanced"), ["ACCUMULATION"])
+        self.assertEqual(simulate(s, defense="advanced").counters["actual_blocks"], 5)
 
-    def test_fichier_libere_ne_compte_plus_dans_l_accumulation(self):
-        etapes = [bloquer(0, "A"), bloquer(1, "B"), {"t": 2, "action": "restaurer", "cible": "A"}, bloquer(60, "C")]
-        reglages = {"seuil_rafale": 9, "seuil_accumulation": 2}
-        self.assertEqual(self.regles(scenario(etapes, "ABC", detection=reglages), "avancee"), [])
-        del etapes[2]
-        self.assertEqual(self.regles(scenario(etapes, "ABC", detection=reglages), "avancee"), ["ACCUMULATION"])
+    def test_released_file_leaves_the_accumulation(self):
+        steps = [block(0, "A"), block(1, "B"), {"t": 2, "action": "restore", "target": "A"}, block(60, "C")]
+        settings = {"burst_threshold": 9, "accumulation_threshold": 2}
+        self.assertEqual(self.rules(scenario(steps, "ABC", detection=settings), "advanced"), [])
+        del steps[2]
+        self.assertEqual(self.rules(scenario(steps, "ABC", detection=settings), "advanced"), ["ACCUMULATION"])
 
-    def test_activite_legitime_sans_technique_d_attaque(self):
-        s = charger(RACINE / "scenarios/04_sauvegarde_legitime.json")
-        self.assertTrue(all(e["technique"] is None for e in rejouer(s).evenements))
+    def test_legitimate_activity_has_no_attack_technique(self):
+        s = load_scenario(ROOT / "scenarios/04_legitimate_backup.json")
+        self.assertTrue(all(e["technique"] is None for e in simulate(s).events))
 
-    def test_rafale_isole_le_poste(self):
-        s = scenario([bloquer(i, f"F{i}") for i in range(5)], [f"F{i}" for i in range(5)])
-        rejeu = rejouer(s, defense="simple")
-        self.assertEqual(rejeu.compteurs["bloques_pic"], 3)
-        self.assertEqual([e["resultat"] for e in rejeu.evenements if e["action"] == "bloquer"][-2:], ["refusé"] * 2)
+    def test_burst_isolates_the_machine(self):
+        s = scenario([block(i, f"F{i}") for i in range(5)], [f"F{i}" for i in range(5)])
+        replay = simulate(s, defense="simple")
+        self.assertEqual(replay.counters["blocked_peak"], 3)
+        self.assertEqual([e["result"] for e in replay.events if e["action"] == "block"][-2:], ["denied"] * 2)
 
-    def test_tentatives_repetees_sur_un_fichier_ne_font_pas_une_rafale(self):
-        self.assertEqual(self.regles(scenario([bloquer(i, "F01") for i in range(6)])), [])
+    def test_repeated_attempts_on_one_file_are_not_a_burst(self):
+        self.assertEqual(self.rules(scenario([block(i, "F01") for i in range(6)])), [])
 
-    def test_blocages_espaces_passent_sous_la_rafale(self):
-        s = scenario([bloquer(20 * i, f"F{i}") for i in range(5)], [f"F{i}" for i in range(5)])
-        self.assertEqual(self.regles(s), [])
+    def test_spaced_blocks_stay_under_the_burst_rule(self):
+        s = scenario([block(20 * i, f"F{i}") for i in range(5)], [f"F{i}" for i in range(5)])
+        self.assertEqual(self.rules(s), [])
 
-    def test_bord_de_la_fenetre(self):
-        fichiers = ["A", "B", "C"]
-        self.assertEqual(self.regles(scenario([bloquer(0, "A"), bloquer(5, "B"), bloquer(10, "C")], fichiers)), ["RAFALE"])
-        self.assertEqual(self.regles(scenario([bloquer(0, "A"), bloquer(5, "B"), bloquer(10.1, "C")], fichiers)), [])
+    def test_window_edge(self):
+        files = ["A", "B", "C"]
+        self.assertEqual(self.rules(scenario([block(0, "A"), block(5, "B"), block(10, "C")], files)), ["BURST"])
+        self.assertEqual(self.rules(scenario([block(0, "A"), block(5, "B"), block(10.1, "C")], files)), [])
 
-    def test_leurre(self):
-        s = scenario([bloquer(0, "F01"), bloquer(60, "F02")], [{"id": "F01", "leurre": True}, "F02"])
-        self.assertEqual(self.regles(s), ["LEURRE"])
-        self.assertEqual(rejouer(s, defense="simple").compteurs["bloques_pic"], 1)
+    def test_decoy(self):
+        s = scenario([block(0, "F01"), block(60, "F02")], [{"id": "F01", "decoy": True}, "F02"])
+        self.assertEqual(self.rules(s), ["DECOY"])
+        self.assertEqual(simulate(s, defense="simple").counters["blocked_peak"], 1)
 
-    def test_lecture_du_profil_alerte_sans_isoler(self):
-        s = scenario([{"t": 0, "action": "lire_profil"}, bloquer(1, "F01")],
-                     profil={"identifiants": [1], "cookies": [1]})
-        self.assertEqual(self.regles(s), ["PROFIL"])
-        self.assertEqual(rejouer(s, defense="simple").compteurs["bloques_pic"], 1)
+    def test_reading_the_profile_alerts_without_isolating(self):
+        s = scenario([{"t": 0, "action": "read_profile"}, block(1, "F01")],
+                     profile={"credentials": [1], "cookies": [1]})
+        self.assertEqual(self.rules(s), ["PROFILE"])
+        self.assertEqual(simulate(s, defense="simple").counters["blocked_peak"], 1)
 
 
 class TestAudit(unittest.TestCase):
     def setUp(self):
-        s = charger(RACINE / "scenarios/01_attaque_eclair.json")
-        self.evenements = rejouer(s, defense="aucune", debut=DEBUT).evenements
+        s = load_scenario(ROOT / "scenarios/01_flash_attack.json")
+        self.events = simulate(s, defense="none", start=START).events
 
-    def test_tous_les_scenarios_passent_l_audit(self):
-        for chemin in sorted((RACINE / "scenarios").glob("*.json")):
+    def test_every_scenario_passes_the_audit(self):
+        for path in sorted((ROOT / "scenarios").glob("*.json")):
             for defense in DEFENSES:
-                with self.subTest(chemin.name, defense=defense):
-                    rapport = auditer(rejouer(charger(chemin), defense=defense).evenements)
-                    self.assertEqual(rapport["anomalies"], [])
-                    self.assertTrue(rapport["etat_initial_retrouve"])
+                with self.subTest(path.name, defense=defense):
+                    report = audit_journal(simulate(load_scenario(path), defense=defense).events)
+                    self.assertEqual(report["anomalies"], [])
+                    self.assertTrue(report["initial_state_restored"])
 
-    def test_exemples_fournis_valides(self):
-        exemples = sorted((RACINE / "exemples").glob("*.json"))
-        self.assertTrue(exemples)
-        for chemin in exemples:
-            with self.subTest(chemin.name):
-                evenements, _ = ouvrir_document(json.loads(chemin.read_text(encoding="utf-8")))
-                self.assertTrue(auditer(evenements)["integre"])
+    def test_provided_examples_are_valid(self):
+        examples = sorted((ROOT / "examples").glob("*.json"))
+        self.assertTrue(examples)
+        for path in examples:
+            with self.subTest(path.name):
+                events, _ = open_document(json.loads(path.read_text(encoding="utf-8")))
+                self.assertTrue(audit_journal(events)["intact"])
 
-    def test_falsifications_detectees(self):
-        def modifier(e): e[6]["message"] = "Rien à signaler."
-        def supprimer(e): del e[6]
-        def intervertir(e): e[5], e[6] = e[6], e[5]
-        def tronquer(e): e.pop()
-        for falsifier in (modifier, supprimer, intervertir, tronquer):
-            with self.subTest(falsifier.__name__):
-                copie = copy.deepcopy(self.evenements)
-                falsifier(copie)
-                rapport = auditer(copie, 12)
-                self.assertFalse(rapport["integre"])
-                self.assertEqual(rapport["affirmation"]["verdict"], "indéterminée")
+    def test_forgeries_detected(self):
+        def modify(e): e[6]["message"] = "Nothing to report."
+        def remove(e): del e[6]
+        def swap(e): e[5], e[6] = e[6], e[5]
+        def truncate(e): e.pop()
+        for forge in (modify, remove, swap, truncate):
+            with self.subTest(forge.__name__):
+                forged = copy.deepcopy(self.events)
+                forge(forged)
+                report = audit_journal(forged, 12)
+                self.assertFalse(report["intact"])
+                self.assertEqual(report["claim"]["verdict"], "undetermined")
 
-    def test_mensonge_avec_chaine_recalculee(self):
-        """Même avec des empreintes recalculées, un état incohérent est repéré."""
-        copie = copy.deepcopy(self.evenements)
-        copie[4].update(resultat="sans effet", apres="disponible")
-        for precedent, evenement in zip([None] + copie, copie):
-            if precedent:
-                evenement["precedent"] = precedent["empreinte"]
-            evenement["empreinte"] = empreinte(evenement)
-        self.assertFalse(auditer(copie)["integre"])
+    def test_lie_with_recomputed_chain(self):
+        """Even with recomputed fingerprints, an inconsistent state is caught."""
+        forged = copy.deepcopy(self.events)
+        forged[4].update(result="no effect", after="available")
+        for previous, event in zip([None] + forged, forged):
+            if previous:
+                event["previous"] = previous["fingerprint"]
+            event["fingerprint"] = fingerprint(event)
+        self.assertFalse(audit_journal(forged)["intact"])
 
-    def test_document_etranger(self):
-        for document in (None, [], {}, [1], [{"id": 1}], "texte"):
-            with self.subTest(document), self.assertRaises(ErreurJournal):
-                auditer(document)
+    def test_foreign_document(self):
+        for document in (None, [], {}, [1], [{"id": 1}], "text"):
+            with self.subTest(document), self.assertRaises(JournalError):
+                audit_journal(document)
 
 
-class TestSceau(unittest.TestCase):
-    CLE = b"cle-de-test-uniquement-0123456789"
+class TestSeal(unittest.TestCase):
+    KEY = b"test-only-key-0123456789abcdefghi"
 
     def setUp(self):
-        s = charger(RACINE / "scenarios/01_attaque_eclair.json")
-        self.evenements = rejouer(s, defense="avancee", debut=DEBUT).evenements
-        self.sceau = sceller(self.evenements, self.CLE)
+        s = load_scenario(ROOT / "scenarios/01_flash_attack.json")
+        self.events = simulate(s, defense="advanced", start=START).events
+        self.seal = seal_journal(self.events, self.KEY)
 
-    def etat(self, evenements, sceau, cle=CLE):
-        rapport = auditer(evenements, sceau=sceau, cle=cle)
-        return rapport["integre"], rapport["sceau"]
+    def state(self, events, seal, key=KEY):
+        report = audit_journal(events, seal=seal, key=key)
+        return report["intact"], report["seal"]
 
-    def test_journal_authentique(self):
-        self.assertEqual(self.etat(self.evenements, self.sceau), (True, "valide"))
+    def test_authentic_journal(self):
+        self.assertEqual(self.state(self.events, self.seal), (True, "valid"))
 
-    def test_sceau_absent_ou_autre_cle(self):
-        self.assertEqual(self.etat(self.evenements, None), (False, "absent"))
-        self.assertEqual(self.etat(self.evenements, "é"), (False, "invalide"))
-        self.assertEqual(self.etat(self.evenements, self.sceau, b"une-autre-cle"), (False, "invalide"))
+    def test_missing_seal_or_other_key(self):
+        self.assertEqual(self.state(self.events, None), (False, "absent"))
+        self.assertEqual(self.state(self.events, "é"), (False, "invalid"))
+        self.assertEqual(self.state(self.events, self.seal, b"another-key"), (False, "invalid"))
 
-    def test_debutant_arrete_par_la_chaine(self):
-        copie, _ = debutant(self.evenements)
-        self.assertFalse(auditer(copie)["integre"])
+    def test_beginner_stopped_by_the_chain(self):
+        forged, _ = beginner(self.events)
+        self.assertFalse(audit_journal(forged)["intact"])
 
-    def test_expert_trompe_la_chaine_mais_pas_le_sceau(self):
-        for chemin in sorted((RACINE / "scenarios").glob("*.json")):
-            with self.subTest(chemin.name):
-                evenements = rejouer(charger(chemin), debut=DEBUT).evenements
-                copie, _ = expert(evenements)
-                self.assertEqual(auditer(copie)["anomalies"], [])
-                self.assertEqual(self.etat(copie, sceller(evenements, self.CLE)), (False, "invalide"))
+    def test_expert_fools_the_chain_but_not_the_seal(self):
+        for path in sorted((ROOT / "scenarios").glob("*.json")):
+            with self.subTest(path.name):
+                events = simulate(load_scenario(path), start=START).events
+                forged, _ = expert(events)
+                self.assertEqual(audit_journal(forged)["anomalies"], [])
+                self.assertEqual(self.state(forged, seal_journal(events, self.KEY)), (False, "invalid"))
 
-    def test_original_intact_apres_falsification(self):
-        debutant(self.evenements)
-        expert(self.evenements)
-        self.assertEqual(self.etat(self.evenements, self.sceau), (True, "valide"))
+    def test_original_untouched_by_forgery(self):
+        beginner(self.events)
+        expert(self.events)
+        self.assertEqual(self.state(self.events, self.seal), (True, "valid"))
 
-    def test_rien_a_cacher(self):
-        evenements = rejouer(scenario([bloquer(0, "F99")])).evenements
-        with self.assertRaises(FalsificationImpossible):
-            expert(evenements)
+    def test_nothing_to_hide(self):
+        events = simulate(scenario([block(0, "F99")])).events
+        with self.assertRaises(ForgeryImpossible):
+            expert(events)
 
 
-class TestCampagne(unittest.TestCase):
-    def test_reproductible(self):
-        self.assertEqual(generer(60, 7), generer(60, 7))
-        self.assertNotEqual(generer(60, 7), generer(60, 8))
+class TestBenchmark(unittest.TestCase):
+    def test_reproducible(self):
+        self.assertEqual(generate(60, 7), generate(60, 7))
+        self.assertNotEqual(generate(60, 7), generate(60, 8))
 
-    def test_mesures_coherentes(self):
-        resultat = evaluer(60, 7)
-        for points in resultat["courbes"].values():
+    def test_consistent_measurements(self):
+        result = evaluate(60, 7)
+        for points in result["curves"].values():
             for point in points:
-                for mesure in (point["detection"], point["fausses_alertes"]):
-                    self.assertEqual(mesure["n"], 30)
-                    self.assertTrue(0 <= mesure["bas"] <= mesure["taux"] <= mesure["haut"] <= 1)
-        familles = {f["famille"]: f for f in resultat["familles"]}
-        self.assertEqual(familles["Sauvegarde séquentielle"]["avancee"]["taux"], 0)
+                for measurement in (point["detection"], point["false_alarms"]):
+                    self.assertEqual(measurement["n"], 30)
+                    self.assertTrue(0 <= measurement["low"] <= measurement["rate"] <= measurement["high"] <= 1)
+        families = {f["family"]: f for f in result["families"]}
+        self.assertEqual(families["Sequential backup"]["advanced"]["rate"], 0)
 
-    def test_graine_d_entrainement_refusee(self):
-        for graine in (-1, GRAINE_ENTRAINEMENT):
-            with self.subTest(graine), self.assertRaises(ValueError):
-                evaluer(60, graine)
+    def test_training_seed_rejected(self):
+        for seed in (-1, TRAINING_SEED):
+            with self.subTest(seed), self.assertRaises(ValueError):
+                evaluate(60, seed)
 
-    def test_nombre_hors_limites(self):
-        for nombre in (0, 49, 1001):
-            with self.subTest(nombre), self.assertRaises(ValueError):
-                evaluer(nombre, 1)
+    def test_count_out_of_range(self):
+        for count in (0, 49, 1001):
+            with self.subTest(count), self.assertRaises(ValueError):
+                evaluate(count, 1)
 
 
-class TestDefenseApprise(unittest.TestCase):
+class TestLearnedDefense(unittest.TestCase):
     def test_variables(self):
-        s = scenario([bloquer(0, "A"), bloquer(4, "B"), {"t": 5, "action": "restaurer", "cible": "A"}, bloquer(12, "B")], "ABCD")
-        suivi = Comportement(4)
-        for evenement in rejouer(s).evenements:
-            suivi.noter(evenement)
-        mesures = suivi.mesurer(12)
-        self.assertEqual((mesures["retenus"], mesures["vitesse"]), (0.1, 0.1))
-        self.assertEqual((mesures["liberes"], mesures["etendue"]), (0.5, 0.5))
+        s = scenario([block(0, "A"), block(4, "B"), {"t": 5, "action": "restore", "target": "A"}, block(12, "B")], "ABCD")
+        tracker = Behavior(4)
+        for event in simulate(s).events:
+            tracker.record(event)
+        measurements = tracker.measure(12)
+        self.assertEqual((measurements["held"], measurements["speed"]), (0.1, 0.1))
+        self.assertEqual((measurements["released"], measurements["spread"]), (0.5, 0.5))
 
-    def test_apprentissage_retrouve_l_idee_principale(self):
-        """Peu de données suffisent : retenir des fichiers inquiète, les libérer rassure."""
-        modele = entrainer(nombre=60, iterations=200)
-        self.assertGreater(modele["poids"]["retenus"], 0)
-        self.assertLess(modele["poids"]["liberes"], 0)
+    def test_training_finds_the_main_idea(self):
+        """A little data is enough: holding files raises the risk, releasing them lowers it."""
+        model = train(count=60, iterations=200)
+        self.assertGreater(model["weights"]["held"], 0)
+        self.assertLess(model["weights"]["released"], 0)
 
-    def test_alerte_expliquee(self):
-        evenements = rejouer(charger(RACINE / "scenarios/05_attaque_patiente.json"), defense="apprise").evenements
-        alerte = next(e for e in evenements if e["action"] == "alerte")
-        self.assertEqual(alerte["cible"], "RISQUE")
-        self.assertIn("fichiers bloqués en ce moment", alerte["message"])
+    def test_alert_is_explained(self):
+        events = simulate(load_scenario(ROOT / "scenarios/05_patient_attack.json"), defense="learned").events
+        alert = next(e for e in events if e["action"] == "alert")
+        self.assertEqual(alert["target"], "RISK")
+        self.assertIn("files blocked right now", alert["message"])
 
-    def test_sauvegarde_laissee_tranquille(self):
-        rejeu = rejouer(charger(RACINE / "scenarios/04_sauvegarde_legitime.json"), defense="apprise")
-        self.assertFalse([e for e in rejeu.evenements if e["action"] == "isoler"])
+    def test_backup_left_alone(self):
+        replay = simulate(load_scenario(ROOT / "scenarios/04_legitimate_backup.json"), defense="learned")
+        self.assertFalse([e for e in replay.events if e["action"] == "isolate"])
 
-    def test_leurre_toujours_actif(self):
-        s = scenario([bloquer(0, "F01")], [{"id": "F01", "leurre": True}, "F02"])
-        self.assertIn("LEURRE", [e["cible"] for e in rejouer(s, defense="apprise").evenements if e["action"] == "alerte"])
+    def test_decoy_still_active(self):
+        s = scenario([block(0, "F01")], [{"id": "F01", "decoy": True}, "F02"])
+        self.assertIn("DECOY", [e["target"] for e in simulate(s, defense="learned").events if e["action"] == "alert"])
 
-    def test_probabilite_bornee(self):
-        modele = Modele(dict.fromkeys(charger_modele().poids, 1e6), 0, 0.5)
-        self.assertLessEqual(modele.probabilite(dict.fromkeys(modele.poids, 1.0)), 1)
+    def test_probability_is_bounded(self):
+        model = Model(dict.fromkeys(load_model().weights, 1e6), 0, 0.5)
+        self.assertLessEqual(model.probability(dict.fromkeys(model.weights, 1.0)), 1)
 
-    def test_attaque_deguisee_absente_de_l_entrainement(self):
-        familles = {e.famille for e in generer(60, GRAINE_ENTRAINEMENT)}
-        self.assertTrue(familles.isdisjoint(FAMILLES_INEDITES))
+    def test_disguised_attack_is_left_out_of_training(self):
+        families = {e.family for e in generate(60, TRAINING_SEED)}
+        self.assertTrue(families.isdisjoint(UNSEEN_FAMILIES))
 
 
-class TestScenarioInvalide(unittest.TestCase):
-    def test_messages_clairs(self):
-        base = {"id": "x", "fichiers": [{"id": "F01"}], "etapes": [bloquer(0, "F01")]}
-        cas = [
-            [], {**base, "id": ""}, {**base, "fichiers": []}, {**base, "fichiers": [{"id": "A"}, {"id": "A"}]},
-            {**base, "etapes": []}, {**base, "etapes": [{"t": -1, "action": "bloquer", "cible": "F01"}]},
-            {**base, "etapes": [{"t": True, "action": "bloquer", "cible": "F01"}]},
-            {**base, "etapes": [{"t": float("nan"), "action": "bloquer", "cible": "F01"}]},
-            {**base, "etapes": [{"t": 0, "action": "chiffrer", "cible": "F01"}]},
-            {**base, "etapes": [{"t": 0, "action": ["bloquer"], "cible": "F01"}]},
-            {**base, "etapes": [{"t": 0, "action": "bloquer"}]},
-            {**base, "profil": {"favoris": []}}, {**base, "profil": {"cookies": 3}},
-            {**base, "detection": {"seuil_rafale": 0}}, {**base, "detection": {"tenue_s": 0}}, {**base, "nature": "autre"}, {**base, "titre": "\ud800"},
+class TestInvalidScenario(unittest.TestCase):
+    def test_clear_messages(self):
+        base = {"id": "x", "files": [{"id": "F01"}], "steps": [block(0, "F01")]}
+        cases = [
+            [], {**base, "id": ""}, {**base, "files": []}, {**base, "files": [{"id": "A"}, {"id": "A"}]},
+            {**base, "steps": []}, {**base, "steps": [{"t": -1, "action": "block", "target": "F01"}]},
+            {**base, "steps": [{"t": True, "action": "block", "target": "F01"}]},
+            {**base, "steps": [{"t": float("nan"), "action": "block", "target": "F01"}]},
+            {**base, "steps": [{"t": 0, "action": "encrypt", "target": "F01"}]},
+            {**base, "steps": [{"t": 0, "action": ["block"], "target": "F01"}]},
+            {**base, "steps": [{"t": 0, "action": "block"}]},
+            {**base, "profile": {"bookmarks": []}}, {**base, "profile": {"cookies": 3}},
+            {**base, "detection": {"burst_threshold": 0}}, {**base, "detection": {"hold_s": 0}}, {**base, "kind": "other"}, {**base, "title": "\ud800"},
         ]
-        for donnees in cas:
-            with self.subTest(donnees), self.assertRaises(ErreurScenario):
-                depuis_dict(donnees)
+        for data in cases:
+            with self.subTest(data), self.assertRaises(ScenarioError):
+                from_dict(data)
 
 
 class TestCsv(unittest.TestCase):
-    def test_formule_neutralisee(self):
-        rejeu = rejouer(scenario([bloquer(0, "=1+1")]), defense="aucune")
-        self.assertIn(",'=1+1,", en_csv(rejeu.evenements))
+    def test_formula_neutralized(self):
+        replay = simulate(scenario([block(0, "=1+1")]), defense="none")
+        self.assertIn(",'=1+1,", to_csv(replay.events))
 
 
 if __name__ == "__main__":

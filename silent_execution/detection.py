@@ -1,169 +1,169 @@
-"""Règles de détection appliquées aux événements du journal, dans l'ordre d'arrivée."""
+"""Detection rules applied to the journal events, in order of arrival."""
 
 from collections import deque
 from dataclasses import dataclass
 
-from .comportement import Comportement, Modele, charger_modele
-from .registre import REUSSI
+from .behavior import Behavior, Model, load_model
+from .registry import SUCCESS
 from .scenario import Scenario
 
 
 @dataclass(frozen=True)
-class Alerte:
-    regle: str
+class Alert:
+    rule: str
     message: str
-    isoler: bool
-    preuves: list[str]
+    isolate: bool
+    evidence: list[str]
 
 
-class Detecteur:
-    """Détecteur simple : trois règles, qui se déclenchent chacune une seule fois.
+class Detector:
+    """Simple detector: three rules, each of which fires only once.
 
-    LEURRE   une tentative vise un fichier piège, que personne n'a de raison d'ouvrir.
-    RAFALE   trop de fichiers distincts changent d'état dans une fenêtre courte.
-    PROFIL   identifiants et cookies sont lus coup sur coup.
+    DECOY    an attempt targets a trap file that nobody has a reason to open.
+    BURST    too many distinct files change state within a short window.
+    PROFILE  credentials and cookies are read in quick succession.
 
-    PROFIL alerte sans isoler : un navigateur légitime lit aussi ces données,
-    couper le poste sur ce seul signe créerait des fausses alertes.
+    PROFILE raises an alert without isolating: a legitimate browser reads this data too,
+    so cutting off the machine on this sign alone would cause false alarms.
     """
 
     def __init__(self, scenario: Scenario):
-        self.seuil_rafale = scenario.seuil_rafale
-        self.fenetre_s = scenario.fenetre_s
-        self.leurres = {f.id for f in scenario.fichiers if f.leurre}
-        self._blocages: deque[dict] = deque()
-        self._lectures: dict[str, dict] = {}
-        self._declenchees: set[str] = set()
+        self.burst_threshold = scenario.burst_threshold
+        self.window_s = scenario.window_s
+        self.decoys = {f.id for f in scenario.files if f.decoy}
+        self._blocks: deque[dict] = deque()
+        self._reads: dict[str, dict] = {}
+        self._fired: set[str] = set()
 
-    def observer(self, evenement: dict) -> list[Alerte]:
-        alertes = [a for a in self._examiner(evenement) if a and a.regle not in self._declenchees]
-        self._declenchees.update(a.regle for a in alertes)
-        return alertes
+    def observe(self, event: dict) -> list[Alert]:
+        alerts = [a for a in self._examine(event) if a and a.rule not in self._fired]
+        self._fired.update(a.rule for a in alerts)
+        return alerts
 
-    def _examiner(self, evenement: dict) -> list[Alerte | None]:
-        if evenement["action"] == "bloquer":
-            return [self._leurre(evenement), self._rafale(evenement)]
-        if evenement["action"] == "lire_profil":
-            return [self._profil(evenement)]
+    def _examine(self, event: dict) -> list[Alert | None]:
+        if event["action"] == "block":
+            return [self._decoy(event), self._burst(event)]
+        if event["action"] == "read_profile":
+            return [self._profile(event)]
         return []
 
-    def _compte_dans_rafale(self, blocage: dict) -> bool:
+    def _counts_in_burst(self, block: dict) -> bool:
         return True
 
-    def _leurre(self, evenement: dict) -> Alerte | None:
-        if evenement["cible"] not in self.leurres:
+    def _decoy(self, event: dict) -> Alert | None:
+        if event["target"] not in self.decoys:
             return None
-        return Alerte(
-            "LEURRE",
-            f"Le fichier piège {evenement['cible']} a été visé.",
+        return Alert(
+            "DECOY",
+            f"The decoy file {event['target']} was targeted.",
             True,
-            [evenement["id"]],
+            [event["id"]],
         )
 
-    def _rafale(self, evenement: dict) -> Alerte | None:
-        # Une tentative sans effet n'est pas un fichier perdu : elle ne compte pas.
-        if evenement["resultat"] != REUSSI:
+    def _burst(self, event: dict) -> Alert | None:
+        # An attempt with no effect is not a lost file: it does not count.
+        if event["result"] != SUCCESS:
             return None
-        self._blocages.append(evenement)
-        while evenement["t"] - self._blocages[0]["t"] > self.fenetre_s:
-            self._blocages.popleft()
-        retenus = [e for e in self._blocages if self._compte_dans_rafale(e)]
-        distincts = {e["cible"] for e in retenus}
-        if len(distincts) < self.seuil_rafale:
+        self._blocks.append(event)
+        while event["t"] - self._blocks[0]["t"] > self.window_s:
+            self._blocks.popleft()
+        held = [e for e in self._blocks if self._counts_in_burst(e)]
+        distinct = {e["target"] for e in held}
+        if len(distinct) < self.burst_threshold:
             return None
-        return Alerte(
-            "RAFALE",
-            f"{len(distincts)} fichiers distincts bloqués en {self.fenetre_s:g} s ou moins.",
+        return Alert(
+            "BURST",
+            f"{len(distinct)} distinct files blocked within {self.window_s:g} s.",
             True,
-            [e["id"] for e in retenus],
+            [e["id"] for e in held],
         )
 
-    def _profil(self, evenement: dict) -> Alerte | None:
-        if evenement["resultat"] != REUSSI:
+    def _profile(self, event: dict) -> Alert | None:
+        if event["result"] != SUCCESS:
             return None
-        self._lectures[evenement["cible"]] = evenement
-        sensibles = [self._lectures.get("identifiants"), self._lectures.get("cookies")]
-        if None in sensibles or abs(sensibles[0]["t"] - sensibles[1]["t"]) > self.fenetre_s:
+        self._reads[event["target"]] = event
+        sensitive = [self._reads.get("credentials"), self._reads.get("cookies")]
+        if None in sensitive or abs(sensitive[0]["t"] - sensitive[1]["t"]) > self.window_s:
             return None
-        return Alerte(
-            "PROFIL",
-            "Identifiants et cookies lus coup sur coup.",
+        return Alert(
+            "PROFILE",
+            "Credentials and cookies read in quick succession.",
             False,
-            sorted(e["id"] for e in sensibles),
+            sorted(e["id"] for e in sensitive),
         )
 
 
-class DetecteurAvance(Detecteur):
-    """Suit aussi ce que deviennent les fichiers après leur blocage.
+class AdvancedDetector(Detector):
+    """Also tracks what happens to files after they are blocked.
 
-    Une sauvegarde bloque chaque fichier un instant puis le libère. Un rançongiciel
-    ne libère rien. Deux changements en découlent :
+    A backup blocks each file for a moment, then releases it. Ransomware releases
+    nothing. Two changes follow from this:
 
-    RAFALE        ignore les fichiers déjà libérés, ce qui évite de couper une sauvegarde.
-    ACCUMULATION  repère des fichiers bloqués depuis longtemps et jamais libérés, ce qui
-                  révèle une attaque trop lente pour la règle RAFALE.
+    BURST         ignores files already released, which avoids interrupting a backup.
+    ACCUMULATION  spots files blocked for a long time and never released, which reveals
+                  an attack too slow for the BURST rule.
     """
 
     def __init__(self, scenario: Scenario):
         super().__init__(scenario)
-        self.seuil_accumulation = scenario.seuil_accumulation
-        self.tenue_s = scenario.tenue_s
-        self._tenus: dict[str, dict] = {}
+        self.accumulation_threshold = scenario.accumulation_threshold
+        self.hold_s = scenario.hold_s
+        self._held: dict[str, dict] = {}
 
-    def _examiner(self, evenement: dict) -> list[Alerte | None]:
-        if evenement["resultat"] == REUSSI:
-            if evenement["action"] == "bloquer":
-                self._tenus[evenement["cible"]] = evenement
-            elif evenement["action"] == "restaurer":
-                self._tenus.pop(evenement["cible"], None)
-        candidates = super()._examiner(evenement)
-        if evenement["action"] == "bloquer":
-            candidates.append(self._accumulation(evenement))
+    def _examine(self, event: dict) -> list[Alert | None]:
+        if event["result"] == SUCCESS:
+            if event["action"] == "block":
+                self._held[event["target"]] = event
+            elif event["action"] == "restore":
+                self._held.pop(event["target"], None)
+        candidates = super()._examine(event)
+        if event["action"] == "block":
+            candidates.append(self._accumulation(event))
         return candidates
 
-    def _compte_dans_rafale(self, blocage: dict) -> bool:
-        return self._tenus.get(blocage["cible"]) is blocage
+    def _counts_in_burst(self, block: dict) -> bool:
+        return self._held.get(block["target"]) is block
 
-    def _accumulation(self, evenement: dict) -> Alerte | None:
-        anciens = [e for e in self._tenus.values() if evenement["t"] - e["t"] >= self.tenue_s]
-        if len(anciens) < self.seuil_accumulation:
+    def _accumulation(self, event: dict) -> Alert | None:
+        old = [e for e in self._held.values() if event["t"] - e["t"] >= self.hold_s]
+        if len(old) < self.accumulation_threshold:
             return None
-        return Alerte(
+        return Alert(
             "ACCUMULATION",
-            f"{len(anciens)} fichiers bloqués depuis {self.tenue_s:g} s ou plus, jamais libérés.",
+            f"{len(old)} files blocked for {self.hold_s:g} s or more and never released.",
             True,
-            [e["id"] for e in anciens],
+            [e["id"] for e in old],
         )
 
 
-class DetecteurAppris(Detecteur):
-    """Garde les règles LEURRE et PROFIL, mais remplace RAFALE par un modèle appris."""
+class LearnedDetector(Detector):
+    """Keeps the DECOY and PROFILE rules, but replaces BURST with a learned model."""
 
-    def __init__(self, scenario: Scenario, modele: Modele | None = None):
+    def __init__(self, scenario: Scenario, model: Model | None = None):
         super().__init__(scenario)
-        self.modele = modele or charger_modele()
-        self.seuil = self.modele.seuil if scenario.seuil_risque is None else scenario.seuil_risque
-        self._suivi = Comportement(len(scenario.fichiers))
+        self.model = model or load_model()
+        self.threshold = self.model.threshold if scenario.risk_threshold is None else scenario.risk_threshold
+        self._tracker = Behavior(len(scenario.files))
 
-    def _examiner(self, evenement: dict) -> list[Alerte | None]:
-        self._suivi.noter(evenement)
-        if evenement["action"] == "bloquer":
-            return [self._leurre(evenement), self._risque(evenement)]
-        return super()._examiner(evenement)
+    def _examine(self, event: dict) -> list[Alert | None]:
+        self._tracker.record(event)
+        if event["action"] == "block":
+            return [self._decoy(event), self._risk(event)]
+        return super()._examine(event)
 
-    def _risque(self, evenement: dict) -> Alerte | None:
-        variables = self._suivi.mesurer(evenement["t"])
-        probabilite = self.modele.probabilite(variables)
-        if probabilite < self.seuil:
+    def _risk(self, event: dict) -> Alert | None:
+        variables = self._tracker.measure(event["t"])
+        probability = self.model.probability(variables)
+        if probability < self.threshold:
             return None
-        raisons = ", ".join(self.modele.raisons(variables)) or "ensemble du comportement"
-        return Alerte("RISQUE", f"Risque d'attaque estimé à {probabilite:.0%}. Surtout : {raisons}.", True, [evenement["id"]])
+        reasons = ", ".join(self.model.reasons(variables)) or "the overall behavior"
+        return Alert("RISK", f"Estimated attack risk: {probability:.0%}. Mainly: {reasons}.", True, [event["id"]])
 
 
-AUCUNE, SIMPLE, AVANCEE, APPRISE = "aucune", "simple", "avancee", "apprise"
-DEFENSES: dict[str, type[Detecteur] | None] = {
-    AUCUNE: None,
-    SIMPLE: Detecteur,
-    AVANCEE: DetecteurAvance,
-    APPRISE: DetecteurAppris,
+NONE, SIMPLE, ADVANCED, LEARNED = "none", "simple", "advanced", "learned"
+DEFENSES: dict[str, type[Detector] | None] = {
+    NONE: None,
+    SIMPLE: Detector,
+    ADVANCED: AdvancedDetector,
+    LEARNED: LearnedDetector,
 }

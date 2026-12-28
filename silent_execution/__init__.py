@@ -1,3 +1,3 @@
-"""Silent Execution : rejeu d'un incident de rançongiciel, fictif et en mémoire."""
+"""Silent Execution: replays a ransomware incident, fictional and in memory."""
 
 __version__ = "1.0.0"

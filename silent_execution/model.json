@@ -1,0 +1,14 @@
+{
+  "weights": {
+    "held": 6.9608,
+    "speed": -0.3732,
+    "released": -8.1778,
+    "age": -0.3757,
+    "spread": 0.7952
+  },
+  "bias": -1.6905,
+  "threshold": 0.9,
+  "training_scenarios": 600,
+  "training_seed": 1000001,
+  "validation_seed": 1000002
+}
