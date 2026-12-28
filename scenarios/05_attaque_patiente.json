@@ -1,0 +1,31 @@
+{
+  "id": "attaque-patiente",
+  "titre": "Attaque patiente, sans leurre",
+  "description": "Un fichier est bloqué toutes les quinze secondes et aucun fichier piège n'est en place. Seul le suivi des fichiers jamais libérés révèle l'attaque.",
+  "profil": {},
+  "fichiers": [
+    {"id": "P01", "nom": "contrats.zip"},
+    {"id": "P02", "nom": "facture_janvier.pdf"},
+    {"id": "P03", "nom": "facture_fevrier.pdf"},
+    {"id": "P04", "nom": "facture_mars.pdf"},
+    {"id": "P05", "nom": "plan_locaux.dwg"},
+    {"id": "P06", "nom": "inventaire.xlsx"},
+    {"id": "P07", "nom": "paie_fictive.ods"},
+    {"id": "P08", "nom": "devis_client.docx"},
+    {"id": "P09", "nom": "planning.ics"},
+    {"id": "P10", "nom": "archives_2025.tar"}
+  ],
+  "etapes": [
+    {"t": 10, "action": "bloquer", "cible": "P01"},
+    {"t": 25, "action": "bloquer", "cible": "P02"},
+    {"t": 40, "action": "bloquer", "cible": "P03"},
+    {"t": 55, "action": "bloquer", "cible": "P04"},
+    {"t": 70, "action": "bloquer", "cible": "P05"},
+    {"t": 85, "action": "bloquer", "cible": "P06"},
+    {"t": 100, "action": "bloquer", "cible": "P07"},
+    {"t": 115, "action": "bloquer", "cible": "P08"},
+    {"t": 130, "action": "bloquer", "cible": "P09"},
+    {"t": 145, "action": "bloquer", "cible": "P10"},
+    {"t": 160, "action": "restaurer", "cible": "*"}
+  ]
+}

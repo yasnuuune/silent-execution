@@ -1,0 +1,14 @@
+{
+  "poids": {
+    "retenus": 6.9608,
+    "vitesse": -0.3732,
+    "liberes": -8.1778,
+    "anciennete": -0.3757,
+    "etendue": 0.7952
+  },
+  "biais": -1.6905,
+  "seuil": 0.9,
+  "scenarios_entrainement": 600,
+  "graine_entrainement": 1000001,
+  "graine_validation": 1000002
+}

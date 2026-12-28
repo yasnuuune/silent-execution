@@ -1,0 +1,29 @@
+{
+  "id": "sauvegarde-legitime",
+  "titre": "Sauvegarde légitime",
+  "nature": "legitime",
+  "description": "Un logiciel de sauvegarde bloque chaque fichier pendant une seconde, puis le libère. Ce n'est pas une attaque : une bonne défense doit le laisser travailler.",
+  "profil": {},
+  "fichiers": [
+    {"id": "S01", "nom": "cours_reseaux.pdf"},
+    {"id": "S02", "nom": "cours_securite.pdf"},
+    {"id": "S03", "nom": "tp_docker.md"},
+    {"id": "S04", "nom": "photos_ete.zip"},
+    {"id": "S05", "nom": "comptes_2026.ods"},
+    {"id": "S06", "nom": "liste_lectures.txt"}
+  ],
+  "etapes": [
+    {"t": 2, "action": "bloquer", "cible": "S01"},
+    {"t": 3, "action": "restaurer", "cible": "S01"},
+    {"t": 4, "action": "bloquer", "cible": "S02"},
+    {"t": 5, "action": "restaurer", "cible": "S02"},
+    {"t": 6, "action": "bloquer", "cible": "S03"},
+    {"t": 7, "action": "restaurer", "cible": "S03"},
+    {"t": 8, "action": "bloquer", "cible": "S04"},
+    {"t": 9, "action": "restaurer", "cible": "S04"},
+    {"t": 10, "action": "bloquer", "cible": "S05"},
+    {"t": 11, "action": "restaurer", "cible": "S05"},
+    {"t": 12, "action": "bloquer", "cible": "S06"},
+    {"t": 13, "action": "restaurer", "cible": "S06"}
+  ]
+}
