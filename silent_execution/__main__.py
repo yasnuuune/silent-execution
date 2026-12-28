@@ -190,7 +190,7 @@ def _train(options: argparse.Namespace) -> int:
     print("Training…")
     model = train()
     print(json.dumps(model, ensure_ascii=False, indent=2))
-    if options.save_model:
+    if options.save:
         save_model(model)
         print("Model saved.")
     return 0

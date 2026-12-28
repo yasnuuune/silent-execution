@@ -208,7 +208,7 @@ Each point is one setting. Lower and further left is better.
 python -m unittest
 ```
 
-The tests cover the calculator, the official test case, the three defenses, the seal and the forged journals, the benchmark, invalid scenarios and the local server.
+The tests cover the calculator, the official test case, the three defenses, the seal and the forged journals, the benchmark, invalid scenarios, the command line and the local server.
 
 ## Outside help
 
